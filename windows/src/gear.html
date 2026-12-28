@@ -1,0 +1,14 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Settings</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<style>
+:root{--ink:#fff;--d:0%}
+html,body{margin:0;height:100%;background:transparent;overflow:hidden}
+button{width:100%;height:100%;display:grid;place-items:center;background:none;border:0;padding:0;color:var(--ink);opacity:.5;border-radius:10px;cursor:default}
+button:hover,button:focus-visible{opacity:1}:focus-visible{outline:2px solid color-mix(in srgb,#8f3a0c var(--d),#ffb38a);outline-offset:-3px}
+svg{width:15px;height:15px;fill:currentColor}
+</style></head><body class="fade"><button id="b"><svg viewBox="0 0 24 24"><path fill-rule="evenodd" d="M10 1h4l.6 3.1 2 .8 2.6-1.8 2.9 2.9-1.800 2.600.8 2L24 11.200v3.600l-2.900.6-.8 2 1.800 2.600-2.900 2.900-2.600-1.800-2 .8L14 24h-4l-.6-2.900-2-.8-2.600 1.800-2.900-2.900 1.800-2.600-.8-2L0 14v-4l2.900-.6.8-2L1.900 4.800l2.900-2.900 2.600 1.800 2-.8zM12 8a4.500 4.500 0 1 0 0 9 4.500 4.500 0 0 0 0-9z"/></svg></button>
+<script>
+const host=window.webkit?.messageHandlers?.deck,b=document.getElementById('b');b.ariaLabel=b.title=S.settings;b.onclick=()=>host?.postMessage({cmd:'menu'});
+window.deck={update(m){if(m.type==='show')look(m)}};host?.postMessage({cmd:'ready'});
+</script></body></html>

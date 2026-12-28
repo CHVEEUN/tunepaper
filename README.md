@@ -8,6 +8,8 @@ A Mac desktop that shows what's playing, today's events, your to-dos and your Gi
 
 ![The month view with example data](docs/calendar.jpg)
 
+There is also a [Windows version](windows/README.md).
+
 ## Features
 
 - **Music:** shows and controls the Spotify app on this Mac. When Spotify isn't playing, it shows other apps that report to macOS Now Playing, such as YouTube or YouTube Music in a browser. Ordinary videos appear too.

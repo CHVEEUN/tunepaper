@@ -8,6 +8,8 @@
 
 ![예시 데이터로 만든 월간 달력](docs/calendar.jpg)
 
+[Windows 버전](windows/README.ko.md)도 있습니다.
+
 ## 기능
 
 - **음악:** 이 Mac의 Spotify 앱을 보여 주고 제어합니다. Spotify가 재생 중이 아니면 브라우저의 유튜브나 유튜브 뮤직처럼 macOS "지금 재생 중"에 나오는 앱을 보여 줍니다. 일반 영상도 나옵니다.

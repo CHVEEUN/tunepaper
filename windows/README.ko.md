@@ -1,0 +1,38 @@
+# Windows용 Tunepaper
+
+[English](README.md)
+
+[Tunepaper](../README.ko.md)의 Windows 버전입니다. 지금 듣는 음악, 일정, 할 일, GitHub PR을 흐린 앨범 커버 위에 보여 줍니다.
+
+첫 공개 버전입니다. 모니터가 하나인 Windows 11 PC 한 대에서 시험했습니다. 캘린더 주소 연결, 로그인 시 자동 실행, 여러 모니터는 아직 실제 PC에서 시험하지 못했으니 문제가 있으면 알려 주세요.
+
+## 필요한 것
+
+- 64비트 Windows 10 또는 11과 [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/consumer/) (Windows 11에는 들어 있습니다)
+- GitHub PR 카드를 쓰려면 [GitHub CLI](https://cli.github.com)를 설치하고 `gh auth login`으로 로그인
+
+## 설치
+
+1. [릴리스 페이지](https://github.com/CHVEEUN/tunepaper/releases)에서 `Tunepaper-windows.zip`을 받아 계속 둘 폴더에 압축을 풉니다.
+2. `Tunepaper.exe`를 엽니다. `WebView2Loader.dll`은 같은 폴더에 두세요.
+
+서명하지 않은 프로그램이라 "Windows의 PC 보호" 화면이 나올 수 있습니다. 릴리스 설명에 있는 체크섬과 파일을 비교하거나, [직접 빌드](README.md#build)할 수 있습니다.
+
+설정은 시각 옆 톱니바퀴나 작업 표시줄 구석의 아이콘에서 바꿉니다. 업데이트할 때는 그 메뉴에서 앱을 종료하고 파일을 바꾸세요.
+
+## Mac 버전과 다른 점
+
+- **음악:** Spotify와 다른 앱 모두 Windows 미디어 컨트롤에서 읽습니다.
+- **일정:** 캘린더의 iCal 주소를 붙여 넣습니다. 구글, Outlook, iCloud와 `https` 캘린더 파일을 읽을 수 있습니다. 일정을 바꾸지 않으며, 주소는 이 PC에 암호화해 저장합니다.
+- **위치:** 카드는 오른쪽에 나옵니다. 카드 쪽에 바탕화면 아이콘이 있으면 카드가 안쪽으로 비켜납니다.
+
+## 개인 정보
+
+이 앱에는 계정, 사용 분석, 서버가 없습니다. 앱이 직접 접속하는 곳은 추가한 캘린더 주소와, `gh`를 통한 GitHub뿐입니다. GitHub 토큰은 읽거나 저장하지 않습니다. 화면은 Microsoft의 WebView2 Runtime이 그리며, 여기에는 [별도의 개인 정보 안내](https://learn.microsoft.com/microsoft-edge/webview2/concepts/data-privacy)가 적용됩니다.
+
+## 제거
+
+로그인 시 자동 실행을 켰다면 끄고, 메뉴에서 앱을 종료한 뒤 프로그램 폴더와 다음 폴더를 지웁니다.
+
+- `%APPDATA%\Tunepaper` (할 일, 설정, 캘린더 주소가 들어 있습니다)
+- `%LOCALAPPDATA%\Tunepaper`
