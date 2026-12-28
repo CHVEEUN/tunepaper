@@ -30,7 +30,15 @@ enum Strings {
         // Playback
         "pause": ("일시정지", "Pause"), "play": ("재생", "Play"), "prevTrack": ("이전 곡", "Previous track"), "nextTrack": ("다음 곡", "Next track"),
         "spotifyDenied": ("스포티파이 제어 권한이 꺼져 있어요.", "Spotify access is off."), "spotifyMissing": ("스포티파이 앱을 설치하면 음악이 나와요.", "Install Spotify to play music."),
+        "volume": ("음량", "Volume"), "macVolume": ("Mac 전체 음량", "Mac volume"), "volumeHint": ("위아래로 끌어 음량 조절", "Drag up or down to change the volume"),
+        "volumeFixed": ("이 스피커는 여기서 음량을 바꿀 수 없어요.", "This speaker's volume can't be changed here."), "volumeFailed": ("스포티파이 음량을 읽지 못했어요.", "Couldn't read Spotify's volume."),
         "getSpotify": ("설치 페이지 열기", "Get Spotify"),
+        // Playlists
+        "lists": ("재생목록", "Playlists"), "listOne": ("재생목록", "Playlist"), "listAlbum": ("앨범", "Album"), "listPaste": ("재생목록 링크 붙여 넣기", "Paste a playlist link"), "listName": ("재생목록 이름", "Playlist name"), "listDone": ("완료", "Done"),
+        "listLooking": ("이름을 불러오는 중", "Looking up the name"), "listNamed": ("이름을 확인하고 Enter를 누르세요.", "Check the name and press Enter."),
+        "listUp": ("위로", "Move up"), "listDown": ("아래로", "Move down"), "listTwice": ("이미 있는 재생목록이에요.", "This playlist is already saved."),
+        "listBadLink": ("Spotify나 YouTube의 재생목록 링크만 넣을 수 있어요.", "Only Spotify and YouTube playlist links work here."),
+        "listStarting": ("재생목록을 트는 중", "Starting the playlist"),
         // Settings menu
         "display": ("표시할 모니터", "Display"), "mainDisplay": ("주 화면", "Main display"), "notConnected": ("연결 안 됨", "not connected"),
         "app": ("Tunepaper", "Tunepaper"), "settings": ("설정", "Settings"), "background": ("배경", "Background"), "bgCover": ("재생 중인 앨범 커버", "Album cover"),

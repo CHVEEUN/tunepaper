@@ -13,6 +13,8 @@ There is also a [Windows version](windows/README.md).
 ## Features
 
 - **Music:** shows and controls the Spotify app on this Mac. When Spotify isn't playing, it shows other apps that report to macOS Now Playing, such as YouTube or YouTube Music in a browser. Ordinary videos appear too.
+- **Volume:** drag the record beside the cover up or down. It changes Spotify's own volume, or the Mac's volume for other apps.
+- **Playlists:** paste links to Spotify or YouTube playlists, then pick one with the list button in the player. Spotify plays it in its app; YouTube opens in your browser, where you may have to press play.
 - **Events:** shows every account in the Calendar app, read only. "Expand" opens a month or week view.
 - **To-dos:** a short list you can add to and check off.
 - **Pull requests:** shows review requests and pull requests you opened, and refreshes every five minutes. Click one to open it in your browser.
@@ -57,7 +59,7 @@ This builds the app on your Mac, puts it in `~/Applications/Tunepaper.app` and o
 macOS asks for these when they are first needed. It may ask again after you rebuild the app.
 
 - **Calendars:** to show your events. The app never changes them.
-- **Control of Spotify:** to read the current song and to play, pause and skip.
+- **Control of Spotify:** to read the current song and to play, pause, skip, change its volume and start a playlist.
 - **Control of your browser:** only when YouTube is playing with a small cover. The app looks for the matching YouTube tab so it can show a sharper one. If you refuse, the small cover stays. Works in Chrome, Safari, Edge, Brave, Arc and Vivaldi.
 
 ## Privacy
@@ -66,9 +68,10 @@ There is no account, analytics or server for this app. It connects only to:
 
 - `i.scdn.co`, for Spotify album covers
 - `i.ytimg.com`, for YouTube thumbnails
+- `open.spotify.com` or `www.youtube.com`, once when you add a playlist, to look up its name
 - GitHub, through `gh`, for your pull requests. The app never reads or stores your GitHub token.
 
-From browser tabs, it takes only the address and title of YouTube videos and stores neither. To-dos are kept in `~/Library/Application Support/Tunepaper/todos.json`. Settings and a small copy of the last cover are kept in the app's preferences on this Mac.
+From browser tabs, it takes only the address and title of YouTube videos and stores neither. To-dos are kept in `~/Library/Application Support/Tunepaper/todos.json` and playlists in `playlists.json` next to it, without the tracking part of the link. Settings and a small copy of the last cover are kept in the app's preferences on this Mac.
 
 ## Known limits
 
@@ -79,7 +82,7 @@ Apple has no public API for reading what other apps are playing, so Tunepaper us
 Turn off open at login if you use it, and quit from the menu. Then delete:
 
 - `~/Applications/Tunepaper.app`, or run `brew uninstall tunepaper` if you used Homebrew
-- `~/Library/Application Support/Tunepaper`, which holds your to-dos
+- `~/Library/Application Support/Tunepaper`, which holds your to-dos and playlists
 
 To remove the settings as well, run `defaults delete local.tunepaper`.
 

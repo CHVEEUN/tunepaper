@@ -19,7 +19,7 @@ svg{width:22px;height:22px;fill:currentColor;display:block}
 #bar.off{cursor:default}.none{visibility:hidden}
 #bar i{display:block;width:100%;height:5px;border-radius:3px;background:color-mix(in srgb,var(--ink) 28%,transparent);overflow:hidden}
 #bar b{display:block;height:100%;width:0;border-radius:3px;background:var(--ink)}
-.ctl{display:flex;justify-content:center;gap:34px;margin-top:6px}
+.ctl{position:relative;display:flex;justify-content:center;gap:34px;margin-top:6px}
 .ctl button{width:44px;height:38px;display:grid;place-items:center}
 .pill{display:flex;align-items:center;border:1px solid color-mix(in srgb,var(--ink) 18%,transparent);background:var(--pill);border-radius:29px;max-width:100%}
 button.pill:hover{background:color-mix(in srgb,var(--ink) 12%,var(--pill))}
@@ -34,6 +34,8 @@ button.pill:hover{background:color-mix(in srgb,var(--ink) 12%,var(--pill))}
 #mini svg{width:18px;height:18px}
 .why{padding:0 10px 0 22px;height:54px;gap:14px}
 .why button{border:1px solid color-mix(in srgb,var(--ink) 34%,transparent);padding:6px 14px;border-radius:17px;white-space:nowrap}
+.ctl .lists{position:absolute;right:4px;top:0}
+body{gap:10px}.round{width:54px;height:54px;justify-content:center;flex:none}.round svg{width:20px;height:20px}
 </style></head><body class="fade">
 <script>
 const host=window.webkit?.messageHandlers?.deck, send=(cmd,x={})=>host?.postMessage({cmd,...x});
@@ -45,19 +47,20 @@ const PLAY='M7 4v16l13-8z',time=x=>{x=Math.max(0,Math.floor(x/1000));return Math
 let mu={},at=0,big=false,key='',pos,fill;
 const toggle=()=>mu.state==='playing'?btn(S.pause,'M7 5h4v14H7zM13 5h4v14h-4z','playpause'):btn(S.play,PLAY,'playpause');
 const prev=()=>btn(S.prevTrack,'M6 5h2v14H6zM20 5v14L9 12z','prev'),next=()=>btn(S.nextTrack,'M16 5h2v14h-2zM4 5v14l11-7z','next');
+const LIST='M3 5h12v2H3zM3 10.5h12v2H3zM3 16h7v2H3zM15 13.5v7l6-3.5z',lists=cls=>{const b=el('button',cls);b.ariaLabel=b.title=S.lists;b.ariaHasPopup='dialog';b.append(icon(LIST));b.onclick=()=>send('lists');return b};
 function draw(){
  const k=JSON.stringify([mu.view,mu.state,mu.name,mu.artist,mu.artwork,mu.duration,mu.can,big]);if(k===key)return;key=k;pos=fill=null;
  if(!mu.state)return document.body.replaceChildren();
  if(mu.view!=='now'){
   if(mu.state==='missing'||mu.state==='denied'){const p=el('div','pill why'),no=mu.state==='denied';p.append(el('span','',no?S.spotifyDenied:S.spotifyMissing));
-   const b=el('button','',no?S.openPrivacy:S.getSpotify);b.onclick=()=>send(no?'openAutomation':'getSpotify');p.append(b);return document.body.replaceChildren(p)}
-  const b=el('button','pill');b.id='play';b.append(icon(PLAY),el('span','','play music'));b.onclick=()=>send('playMusic');return document.body.replaceChildren(b)}
+   const b=el('button','',no?S.openPrivacy:S.getSpotify);b.onclick=()=>send(no?'openAutomation':'getSpotify');p.append(b);return document.body.replaceChildren(p,lists('pill round'))}
+  const b=el('button','pill');b.id='play';b.append(icon(PLAY),el('span','','play music'));b.onclick=()=>send('playMusic');return document.body.replaceChildren(b,lists('pill round'))}
  if(big){const p=el('div','pill'),a=el('div','art'),t=el('div','t',mu.name);p.id='mini';t.append(el('small','',mu.artist||mu.album));
   if(/^(https:\/\/i\.scdn\.co\/|data:image\/)/.test(mu.artwork||'')){const im=new Image();im.alt='';im.onerror=()=>im.remove();im.src=mu.artwork;a.append(im)}
-  p.append(a,t,prev(),toggle(),next());return document.body.replaceChildren(p)}
+  p.append(a,t,prev(),toggle(),next(),lists());return document.body.replaceChildren(p)}
  const f=el('div'),s=el('div','seek'),bar=el('div'),i=el('i'),c=el('div','ctl');f.id='full';bar.id='bar';if(!mu.duration)s.classList.add('none');if(!can('seek'))bar.className='off';pos=el('span');fill=el('b');i.append(fill);bar.append(i);
  bar.onclick=e=>{if(!mu.duration||!can('seek'))return;const r=bar.getBoundingClientRect(),v=Math.min(1,Math.max(0,(e.clientX-r.left)/r.width))*mu.duration;mu.position=v;at=Date.now();tick();send('seek',{ms:Math.round(v)})};
- s.append(pos,bar,el('span','',time(mu.duration||0)));c.append(prev(),toggle(),next());f.append(s,c);document.body.replaceChildren(f);tick()}
+ s.append(pos,bar,el('span','',time(mu.duration||0)));c.append(prev(),toggle(),next(),lists('lists'));f.append(s,c);document.body.replaceChildren(f);tick()}
 function tick(){if(!pos||!mu.duration)return;const t=Math.min(mu.duration,mu.position+(mu.state==='playing'?(Date.now()-at)*(mu.rate||1):0));pos.textContent=time(t);fill.style.width=t/mu.duration*100+'%'}
 window.deck={update(m){if(m.type==='show')look(m);if(m.type==='music'){mu=m;at=Date.now();draw();tick()}if(m.type==='settings'){big=!!m.calendarOn;draw()}}};
 setInterval(tick,1000);send('ready');

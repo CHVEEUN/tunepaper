@@ -70,7 +70,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     var hiddenCards: Set<String> { Set(defaults.stringArray(forKey: "hiddenCards") ?? []) }
     var hiddenCalendars: Set<String> { Set(defaults.stringArray(forKey: "hiddenCalendars") ?? []) }
 
-    var stageWindow: NSWindow?, controlsWindow: NSWindow?, cardsWindow: NSWindow?, gearWindow: NSWindow?
+    var stageWindow: NSWindow?, controlsWindow: NSWindow?, cardsWindow: NSWindow?, gearWindow: NSWindow?, recordWindow: NSWindow?
     var stageWeb: WKWebView?, cardsWeb: WKWebView?
     var sources = Sources(), shown = Sources.Kind.spotify
     var sentTrack: Track?, sentLive = false
@@ -78,6 +78,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     lazy var youtube = YouTubeCover(run: { [weak self] in self?.runScript($0) ?? ("", "") })
     var sharp = (song: "", cover: "", key: "")      // the large YouTube cover for the current song
     let pullRequests = PullRequests()
+    lazy var playlists = Playlists(todosURL.deletingLastPathComponent().appendingPathComponent("playlists.json"))
+    lazy var playlistPlayer = PlaylistPlayer(
+        installed: { [spotifyID] in NSWorkspace.shared.urlForApplication(withBundleIdentifier: spotifyID) != nil },
+        running: { [spotifyID] in !NSRunningApplication.runningApplications(withBundleIdentifier: spotifyID).isEmpty },
+        launch: { [weak self] ready in self?.launchSpotify(ready) },
+        script: { [weak self] in self?.runScript($0) ?? ("", "closed") },
+        open: { NSWorkspace.shared.open($0) })
+    var listsWindow: NSWindow?, listsWeb: WKWebView?, listsWatch: [Any] = []
+    lazy var volume = VolumeControl([.spotify: VolumePort(read: { [weak self] in self?.spotifyVolume() }, write: { [weak self] in self?.setSpotifyVolume($0) }), .mac: MacVolume().port])
+    var volumeTarget: VolumeControl.Target { shown == .spotify ? .spotify : .mac }
     var live = false                       // show the music view (playing, or paused for less than 5 minutes)
     var fetching = ""
     var lookKey = "", lookID = 0, waiting: Set<ObjectIdentifier> = [], nextShow: [String: Any]?, shownAt = Date.distantPast
@@ -175,6 +185,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         let now = displays()
         guard !now.isEmpty else { return }      // no display for a moment, such as while closing the lid
         applied = now
+        closeLists()
         applyLook()
         layoutBackgrounds(now)
         guard let p = places else { return }
@@ -232,6 +243,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         controlsWindow = makePanel("controls", NSRect(x: p.stage.midX - 235, y: p.stage.minY, width: 470, height: 82)).0
         (cardsWindow, cardsWeb) = makePanel("panel", p.cards)
         gearWindow = makeGear(NSRect(x: p.stage.midX + 86, y: p.stage.maxY - 31, width: Self.gearSize, height: Self.gearSize))
+        recordWindow = makeRecord()
         tintGear(animated: false)
         if hiddenCards.count == cards.count { cardsWindow?.orderOut(nil) }
         placeCalendar()
@@ -240,7 +252,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         // The player and the gear keep their place within the centre view. Its page reports new places if its size changed.
         if let s = stageWindow, s.frame != p.stage {
             let old = s.frame
-            for w in [controlsWindow, gearWindow].compactMap({ $0 }) {
+            for w in [controlsWindow, gearWindow, recordWindow].compactMap({ $0 }) {
                 w.setFrameOrigin(NSPoint(x: p.stage.minX + w.frame.minX - old.minX, y: p.stage.maxY - (old.maxY - w.frame.minY)))
             }
             s.setFrame(p.stage, display: true)
@@ -250,6 +262,68 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
             c.setFrame(NSRect(x: p.cards.minX, y: p.cards.maxY - h, width: p.cards.width, height: h), display: true)
         }
         calWindow?.setFrame(p.calendar, display: true)
+    }
+
+    // MARK: Playlists
+    /// The list opens above the player, only while it is needed.
+    func openLists() {
+        guard listsWindow == nil, let c = controlsWindow?.frame, let s = stageWindow?.frame else { return }
+        let w = min(340, s.width), p = emptyPanel(NSRect(x: c.midX - w / 2, y: c.maxY + 8, width: w, height: 60), above: 3)
+        p.alphaValue = 0      // shown once its page reports its height
+        p.setAccessibilityLabel(S("lists"))
+        listsWindow = p
+        let web = makeWeb("lists", p.frame)
+        listsWeb = web; p.contentView = web
+        p.makeKeyAndOrderFront(nil)
+        // Pressing anywhere else closes it. The player keeps it open, so that its button can close it.
+        listsWatch = [NotificationCenter.default.addObserver(forName: NSWindow.didResignKeyNotification, object: p, queue: .main) { [weak self] _ in
+            guard let self, self.controlsWindow?.frame.contains(NSEvent.mouseLocation) != true else { return }
+            self.closeLists()
+        }]
+        if let m = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown], handler: { [weak self] _ in self?.closeLists() }) { listsWatch.append(m) }
+    }
+    func closeLists() {
+        guard let p = listsWindow else { return }
+        for (i, w) in listsWatch.enumerated() { if i == 0 { NotificationCenter.default.removeObserver(w) } else { NSEvent.removeMonitor(w) } }
+        listsWatch = []; listsWindow = nil
+        if let web = listsWeb { drop(web) }
+        listsWeb = nil; p.orderOut(nil)
+    }
+    var listsSpace: CGFloat { min(420, (stageWindow?.frame.maxY ?? 0) - (listsWindow?.frame.minY ?? 0)) }
+    func handleLists(_ cmd: String, _ body: [String: Any], _ web: WKWebView) {
+        let id = body["id"] as? String ?? ""
+        switch cmd {
+        case "ready": send(["type": "lists", "items": playlists.items.map(\.json), "max": listsSpace], to: [web])
+        case "listsSize":
+            guard let p = listsWindow, let h = (body["h"] as? NSNumber)?.doubleValue, h.isFinite else { return }
+            p.setFrame(NSRect(x: p.frame.minX, y: p.frame.minY, width: p.frame.width, height: min(max(h, 60), listsSpace)), display: true)
+            p.alphaValue = 1
+        case "addList":
+            playlists.add(body["link"] as? String ?? "") { [weak self, weak web] added, error in
+                guard let self, let web, web === self.listsWeb else { return }
+                var m: [String: Any] = ["type": "listAdded", "items": self.playlists.items.map(\.json)]
+                if let added { m["id"] = added }
+                if let error { m["error"] = S(error) }
+                self.send(m, to: [web])
+            }
+        case "renameList": playlists.rename(id, body["name"] as? String ?? "")
+        case "removeList": playlists.remove(id)
+        case "moveList": if let by = (body["by"] as? NSNumber)?.intValue, abs(by) == 1 { playlists.move(id, by: by) }
+        case "playList":
+            guard let p = playlists.items.first(where: { $0.id == id }) else { return }
+            send(["type": "listNote", "text": S("listStarting")], to: [web])
+            playlistPlayer.play(p) { [weak self, weak web] r in
+                guard let self else { return }
+                self.refreshSpotify()
+                guard let web, web === self.listsWeb else { return }
+                switch r {
+                case .playing, .opened: self.closeLists()
+                case .denied: self.send(["type": "listNote", "text": S("spotifyDenied")], to: [web])
+                case .missing: self.send(["type": "listNote", "text": S("spotifyMissing")], to: [web])
+                }
+            }
+        default: break
+        }
     }
 
     static let gearSize: CGFloat = 36
@@ -264,6 +338,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         p.orderFront(nil)
         return p
     }
+    /// Shown once the centre view reports where the record is.
+    func makeRecord() -> NSWindow {
+        let v = RecordView(), p = emptyPanel(.zero, above: 2, solid: false)
+        v.toolTip = S("volumeHint")
+        v.hover = { [weak self] in self?.toStage(["type": "record", "over": $0]) }
+        v.begin = { [weak self] in if let self { self.volume.begin(self.volumeTarget) } }
+        v.drag = { [weak self] in self?.volume.drag($0) }
+        v.end = { [weak self] in self?.volume.end() }
+        v.step = { [weak self] in if let self { self.volume.step($0, self.volumeTarget) } }
+        v.value = { [weak self] in self?.volume.level.map { Int($0.rounded()) } }
+        volume.onChange = { [weak self, weak v] s in
+            var m: [String: Any] = ["type": "volume", "held": s.held, "dy": s.dy, "note": s.target == .mac ? S("macVolume") : ""]
+            if let l = s.level { m["level"] = l }
+            if s.failed { m["note"] = S(s.target == .mac ? "volumeFixed" : "volumeFailed") }
+            self?.toStage(m)
+            v?.setAccessibilityLabel(S(s.target == .mac ? "macVolume" : "volume"))
+            if let v { NSAccessibility.post(element: v, notification: .valueChanged) }
+        }
+        v.setAccessibilityLabel(S("volume"))
+        p.contentView = v
+        return p
+    }
+    func toStage(_ m: [String: Any]) { if let stageWeb { send(m, to: [stageWeb]) } }
     @objc func openMenu(_ b: NSButton) {
         let m = NSMenu()
         menuNeedsUpdate(m)
@@ -276,7 +373,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         p.orderFront(nil)
         return (p, web)
     }
-    func emptyPanel(_ f: NSRect, above: Int) -> DeskPanel {
+    func emptyPanel(_ f: NSRect, above: Int, solid: Bool = true) -> DeskPanel {
         let p = DeskPanel(contentRect: f, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         p.isReleasedWhenClosed = false
         p.isFloatingPanel = false
@@ -287,12 +384,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         p.backgroundColor = .clear
         p.hasShadow = false
         // Setting this to false explicitly makes the window receive clicks on fully transparent parts too, instead of passing them to the desktop.
-        p.ignoresMouseEvents = false
+        if solid { p.ignoresMouseEvents = false }
         return p
     }
 
     /// Places only the calendar again. While it is open, the centre view keeps just the time and a one-line player.
     func placeCalendar() {
+        closeLists()
         if let w = calWeb { drop(w) }
         calWindow?.orderOut(nil)
         calWindow = nil; calWeb = nil; range = nil
@@ -384,7 +482,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     }
 
     func handle(_ cmd: String, _ body: [String: Any], from web: WKWebView?) {
+        if let web, web === listsWeb, cmd != "closeLists" { handleLists(cmd, body, web); if cmd != "ready" { return } }
         switch cmd {
+        // On the next turn, because closing removes the web view that sent the message.
+        case "closeLists": DispatchQueue.main.async { self.closeLists() }
+        case "lists": if listsWindow == nil { openLists() } else { closeLists() }
         case "ready":
             latest["settings"] = settings
             if latest["music"] != nil { latest["music"] = musicMessage() }   // use the current playback position
@@ -404,6 +506,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
             guard v.count == 4, v.allSatisfy({ $0.isFinite }) else { return }
             let r = NSRect(x: s.minX + v[0], y: s.maxY - v[1] - v[3], width: v[2], height: v[3]).intersection(s)
             if r.width > 0, r.height > 0 { c.setFrame(r, display: true) }
+            if let l = listsWindow { l.setFrameOrigin(NSPoint(x: l.frame.minX, y: c.frame.maxY + 8)) }
+        case "record":
+            guard web === stageWeb, let s = stageWindow?.frame, let w = recordWindow, let view = w.contentView as? RecordView else { return }
+            let v = ["cx", "cy", "r", "left"].compactMap { (body[$0] as? NSNumber)?.doubleValue }
+            guard v.count == 4, v.allSatisfy({ $0.isFinite }), v[2] > 0 else { view.cancel(); w.orderOut(nil); return }
+            let r = NSRect(x: s.minX + v[3], y: s.maxY - v[1] - v[2], width: v[0] + v[2] - v[3], height: v[2] * 2).intersection(s)
+            guard r.width > 0, r.height > 0 else { view.cancel(); w.orderOut(nil); return }
+            w.setFrame(r, display: true)
+            view.setShape(center: NSPoint(x: s.minX + v[0] - r.minX, y: s.maxY - v[1] - r.minY), radius: v[2], left: 0)
+            if !w.isVisible { w.orderFront(nil) }
         case "gear":
             guard web === stageWeb, let s = stageWindow?.frame, let g = gearWindow,
                   let x = (body["x"] as? NSNumber)?.doubleValue, let y = (body["y"] as? NSNumber)?.doubleValue, x.isFinite, y.isFinite else { return }
@@ -419,7 +531,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         case "pickToday": if let calWeb { send(["type": "today"], to: [calWeb]) }
         case "playMusic": playMusic()
         case "getSpotify": if let u = URL(string: "https://www.spotify.com/download/mac/") { NSWorkspace.shared.open(u) }
-        case "playpause", "next", "prev": control(cmd)
+        case "playpause", "next", "prev": closeLists(); control(cmd)
         case "seek":
             if let ms = (body["ms"] as? NSNumber)?.doubleValue, ms.isFinite { control("seek", ms: Int(min(max(ms, 0), 1e9))) }
         case "openSpotify": openApp(spotifyID)
@@ -494,14 +606,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
             DispatchQueue.main.async { self.refreshSpotify() }
         }
     }
+    /// Called off the main thread. Asking a closed Spotify would open it.
+    func spotifyVolume() -> Int? {
+        guard spotifyRunning else { return nil }
+        return Int(runScript("tell application id \"\(spotifyID)\" to get sound volume").out.trimmingCharacters(in: .whitespacesAndNewlines))
+    }
+    func setSpotifyVolume(_ v: Int) {
+        if spotifyRunning { _ = runScript("tell application id \"\(spotifyID)\" to set sound volume to \(v)") }
+    }
     /// Resumes the app used last if it is still there, otherwise Spotify (opening it first if needed).
     func playMusic() {
         if shown == .other, sources.other != nil { return control("playpause") }
         if spotifyRunning { return spotify("play") }
+        launchSpotify { [weak self] in self?.spotify("play") }
+    }
+    func launchSpotify(_ ready: @escaping () -> Void) {
         guard let u = NSWorkspace.shared.urlForApplication(withBundleIdentifier: spotifyID) else { return }
         let c = NSWorkspace.OpenConfiguration(); c.activates = false
-        NSWorkspace.shared.openApplication(at: u, configuration: c) { [weak self] _, _ in
-            DispatchQueue.main.asyncAfter(deadline: .now() + 4) { self?.spotify("play") }
+        NSWorkspace.shared.openApplication(at: u, configuration: c) { _, _ in
+            DispatchQueue.main.asyncAfter(deadline: .now() + 4, execute: ready)
         }
     }
     /// Sends commands only to the app shown on screen.

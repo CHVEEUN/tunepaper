@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Playlists</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<style>
+/* Look.script sets --ink and --d. This card lies over the cover and the text, so its fill is nearly solid. */
+:root{--ink:#fff;--d:0%;--dim:color-mix(in srgb,var(--ink) 80%,transparent);--line:color-mix(in srgb,var(--ink) 22%,transparent);--soft:color-mix(in srgb,var(--ink) 12%,transparent);--now:color-mix(in srgb,#8f3a0c var(--d),#ffb38a);--fill:color-mix(in srgb,rgba(250,250,252,.95) var(--d),rgba(14,19,27,.93));--edge:color-mix(in srgb,rgba(255,255,255,.8) var(--d),rgba(255,255,255,.16))}
+*{box-sizing:border-box}
+html,body{margin:0;background:transparent;overflow:hidden}
+body{color:var(--ink);font:14px/1.45 "Apple SD Gothic Neo",-apple-system,sans-serif;font-weight:500;-webkit-user-select:none;user-select:none;cursor:default}
+button,input{font:inherit;color:inherit;background:none;border:0;padding:0}
+button{border-radius:8px}button:enabled:hover{background:var(--soft)}button:disabled{opacity:.35}
+:focus-visible{outline:2px solid var(--now);outline-offset:-1px}
+[hidden]{display:none!important}
+#box{border-radius:28px;background:var(--fill);border:1px solid var(--edge);padding:16px 20px;display:flex;flex-direction:column;max-height:var(--max,420px)}
+h2{margin:0 0 6px;min-height:24px;font-size:13px;font-weight:600;color:var(--dim);display:flex;justify-content:space-between;align-items:center}
+h2 button{font-weight:500;padding:3px 7px;margin-right:-7px}
+ul{list-style:none;margin:0 -12px;padding:0 12px;overflow-y:auto;min-height:0;flex:1;scrollbar-width:thin;scrollbar-color:var(--line) transparent}
+li{display:flex;align-items:center;gap:2px}
+svg{width:16px;height:16px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;display:block}
+.go{flex:1;min-width:0;display:flex;align-items:baseline;gap:10px;text-align:left;padding:6px 8px;margin:0 -8px}
+.go span{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.go small{font-size:12px;color:var(--dim);flex:none}
+li input{flex:1;min-width:0;padding:5px 0;margin-right:6px;border-bottom:1px solid var(--dim);outline:0!important;-webkit-user-select:text;user-select:text}
+.do{width:26px;height:28px;display:grid;place-items:center;flex:none}
+#note{margin:6px 0 0;font-size:13px;color:var(--dim)}
+form{flex:none;margin:8px -6px 0}
+#link{width:100%;padding:8px 12px;border-radius:17px;background:var(--soft);-webkit-user-select:text;user-select:text}
+#link::placeholder{color:var(--dim)}
+li input:focus{border-color:var(--now);box-shadow:0 1px var(--now)}
+</style></head><body>
+<section id="box"><h2 id="head"><span id="title"></span><button id="edit" aria-pressed="false"></button></h2><ul id="list"></ul><p id="note" role="status" hidden></p><form id="add"><input id="link" autocomplete="off" spellcheck="false" maxlength="2000"></form></section>
+<script>
+const $=id=>document.getElementById(id), host=window.webkit?.messageHandlers?.deck, send=(cmd,x={})=>host?.postMessage({cmd,...x});
+const el=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e};
+const icon=d=>{const s=document.createElementNS('http://www.w3.org/2000/svg','svg');s.setAttribute('viewBox','0 0 24 24');const p=document.createElementNS(s.namespaceURI,'path');p.setAttribute('d',d);s.append(p);return s};
+const APP={spotify:'Spotify',youtube:'YouTube',music:'YT Music'}, composing=e=>e.isComposing||e.keyCode===229;
+let items=[],editing=false,busy=false,fresh='';
+$('title').textContent=S.lists;$('link').placeholder=$('link').ariaLabel=S.listPaste;
+function note(t){$('note').textContent=t||'';$('note').hidden=!t;size()}
+function size(){const u=$('list');requestAnimationFrame(()=>send('listsSize',{h:Math.ceil($('box').getBoundingClientRect().height+Math.max(0,u.scrollHeight-u.clientHeight))}))}
+function act(label,d,name,off,go){const b=el('button','do');b.ariaLabel=name+', '+label;b.title=label;b.disabled=off;b.append(icon(d));b.onclick=go;return b}
+function draw(focus){
+ if(!items.length)editing=false;
+ $('edit').hidden=!items.length;$('edit').textContent=editing?S.listDone:S.edit;$('edit').ariaPressed=editing;
+ $('list').hidden=!items.length;
+ $('list').replaceChildren(...items.map((p,i)=>{const li=el('li');li.dataset.id=p.id;
+  if(!editing){const b=el('button','go');b.append(el('span','',p.name),el('small','',APP[p.service]));b.title=p.name;b.onclick=()=>send('playList',{id:p.id});li.append(b);return li}
+  const f=el('input');f.value=p.name;f.maxLength=100;f.ariaLabel=S.listName;
+  const save=()=>{const v=f.value.trim();if(v&&v!==p.name){p.name=v;send('renameList',{id:p.id,name:v})}else f.value=p.name};
+  f.onblur=save;f.onkeydown=e=>{if(composing(e))return;if(e.key==='Enter'){save();if(fresh===p.id){fresh='';editing=false;draw();$('link').focus()}else f.blur()}if(e.key==='Escape'){e.stopPropagation();f.value=p.name;f.blur()}};
+  const move=by=>()=>{send('moveList',{id:p.id,by});[items[i],items[i+by]]=[items[i+by],items[i]];draw([p.id,by<0?1:2])};
+  li.append(f,act(S.listUp,'M6 14l6-6 6 6',p.name,!i,move(-1)),act(S.listDown,'M6 10l6 6 6-6',p.name,i===items.length-1,move(1)),
+   act(S.delete,'M7 7l10 10M17 7L7 17',p.name,false,()=>{send('removeList',{id:p.id});items.splice(i,1);note('');draw(items.length?[items[Math.min(i,items.length-1)].id,3]:null);if(!items.length)$('link').focus()}));return li}));
+ if(focus){const li=[...$('list').children].find(x=>x.dataset.id===focus[0]),c=li?.children[focus[1]];li?.scrollIntoView({block:'nearest'});(c?.disabled?li.children[3]:c)?.focus();if(!focus[1])c?.select()}
+ size()}
+$('edit').onclick=()=>{editing=!editing;fresh='';note('');draw()};
+function add(){const v=$('link').value.trim();if(!v||busy)return;busy=true;$('link').readOnly=true;note(S.listLooking);send('addList',{link:v})}
+$('add').onsubmit=e=>{e.preventDefault();add()};
+$('link').onkeydown=e=>{if(e.key==='Enter'&&composing(e))e.preventDefault()};
+$('link').onpaste=()=>setTimeout(add);
+$('link').oninput=()=>{if(!busy&&!$('note').hidden)note('')};
+addEventListener('keydown',e=>{if(e.key==='Escape'&&!composing(e))send('closeLists')});
+window.deck={update(m){
+ if(m.type==='show')look(m);
+ if(m.type==='lists'){document.documentElement.style.setProperty('--max',m.max+'px');items=m.items;draw();if(!items.length)$('link').focus();else $('list').querySelector('button')?.focus({focusVisible:false})}
+ if(m.type==='listAdded'){busy=false;$('link').readOnly=false;
+  if(m.error)return note(m.error),$('link').select();
+  $('link').value='';items=m.items;fresh=m.id||'';editing=!!fresh;note(fresh?S.listNamed:'');draw(fresh&&[fresh,0])}
+ if(m.type==='listNote')note(m.text)}};
+send('ready');
+</script></body></html>

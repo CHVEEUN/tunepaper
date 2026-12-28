@@ -13,6 +13,8 @@
 ## 기능
 
 - **음악:** 이 Mac의 Spotify 앱을 보여 주고 제어합니다. Spotify가 재생 중이 아니면 브라우저의 유튜브나 유튜브 뮤직처럼 macOS "지금 재생 중"에 나오는 앱을 보여 줍니다. 일반 영상도 나옵니다.
+- **음량:** 커버 옆 레코드판을 위아래로 끌어 조절합니다. Spotify는 Spotify 음량만, 다른 앱은 Mac 전체 음량이 바뀝니다.
+- **재생목록:** Spotify나 유튜브 재생목록 링크를 붙여 넣고, 재생 버튼 옆 목록 버튼에서 고릅니다. Spotify는 앱에서 바로 재생하고, 유튜브는 브라우저에서 엽니다. 이때 재생 버튼을 직접 눌러야 할 수도 있습니다.
 - **일정:** 캘린더 앱에 등록된 모든 계정의 일정을 보여 줍니다. 읽기만 합니다. "크게 보기"를 누르면 월간·주간 달력이 열립니다.
 - **할 일:** 바탕화면에서 바로 적고 체크합니다.
 - **GitHub PR:** 리뷰 요청과 내가 연 PR을 5분마다 새로 읽습니다. 누르면 브라우저에서 열립니다.
@@ -57,7 +59,7 @@ bash build.sh
 처음 필요할 때 macOS가 묻습니다. 앱을 다시 빌드하면 또 물을 수 있습니다.
 
 - **캘린더:** 일정을 보여 줄 때 씁니다. 일정을 바꾸지 않습니다.
-- **Spotify 제어:** 재생 중인 곡을 읽고 재생, 일시정지, 곡 넘기기를 할 때 씁니다.
+- **Spotify 제어:** 재생 중인 곡을 읽고 재생, 일시정지, 곡 넘기기, 음량 조절, 재생목록 재생을 할 때 씁니다.
 - **브라우저 제어:** 유튜브 커버가 작을 때만 씁니다. 재생 중인 유튜브 탭을 찾아 선명한 커버를 보여 줍니다. 거부하면 작은 커버가 그대로 나옵니다. Chrome, Safari, Edge, Brave, Arc, Vivaldi에서 됩니다.
 
 ## 개인 정보
@@ -66,9 +68,10 @@ bash build.sh
 
 - `i.scdn.co`: Spotify 앨범 커버
 - `i.ytimg.com`: 유튜브 썸네일
+- `open.spotify.com` 또는 `www.youtube.com`: 재생목록을 추가할 때 이름을 한 번 불러옵니다
 - GitHub: `gh`를 통해 PR을 읽습니다. 앱은 GitHub 토큰을 읽거나 저장하지 않습니다.
 
-브라우저 탭에서는 유튜브 영상의 주소와 제목만 가져오고 저장하지 않습니다. 할 일은 `~/Library/Application Support/Tunepaper/todos.json`에, 설정과 마지막 커버의 작은 사본은 이 Mac의 앱 환경설정에 저장합니다.
+브라우저 탭에서는 유튜브 영상의 주소와 제목만 가져오고 저장하지 않습니다. 할 일은 `~/Library/Application Support/Tunepaper/todos.json`에, 재생목록은 추적용 부분을 뺀 채 같은 폴더의 `playlists.json`에, 설정과 마지막 커버의 작은 사본은 이 Mac의 앱 환경설정에 저장합니다.
 
 ## 알려진 한계
 
@@ -79,7 +82,7 @@ bash build.sh
 로그인 시 자동 실행을 켰다면 끄고, 메뉴에서 앱을 종료한 뒤 다음을 지웁니다.
 
 - `~/Applications/Tunepaper.app` (Homebrew로 설치했다면 `brew uninstall tunepaper` 실행)
-- `~/Library/Application Support/Tunepaper` (할 일이 들어 있습니다)
+- `~/Library/Application Support/Tunepaper` (할 일과 재생목록이 들어 있습니다)
 
 설정까지 지우려면 `defaults delete local.tunepaper`를 실행합니다.
 

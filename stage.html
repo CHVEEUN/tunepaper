@@ -19,13 +19,18 @@ body{color:var(--ink);font:17px/1.3 "Apple SD Gothic Neo",-apple-system,sans-ser
 #art{position:relative;--s:min(320px,40vh);width:var(--s);height:var(--s);margin-top:-.24em;flex:none}
 #cover{position:absolute;inset:0;border-radius:8px;overflow:hidden;background:#23272f;box-shadow:0 14px 40px rgba(0,0,0,.42)}
 #cover img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}#cover .in{animation:in .6s ease}@keyframes in{from{opacity:0}}@media (prefers-reduced-motion:reduce){#cover .in{animation-duration:1ms}}
-#lp{position:absolute;inset:4% 4%;border-radius:50%;transition:transform 1s cubic-bezier(.3,.7,.2,1);
+/* The record is the volume knob: RecordView in the app takes the mouse and #arm follows the drag a little. */
+#arm{position:absolute;inset:0;transition:transform .5s cubic-bezier(.3,1.3,.5,1)}.held #arm{transition:none}
+#lp{position:absolute;inset:4% 4%;border-radius:50%;translate:12% 0;transition:translate 1s cubic-bezier(.3,.7,.2,1),scale .25s ease-out;
  background:conic-gradient(from 60deg,transparent 0 8%,rgba(255,255,255,.12) 14%,transparent 22% 58%,rgba(255,255,255,.1) 64%,transparent 72%),repeating-radial-gradient(#17181b 0 2px,#232529 2px 4px);box-shadow:0 6px 24px rgba(0,0,0,.4)}
-.playing #lp{transform:translateX(30%)}
+.playing #lp{translate:30% 0}.over #lp{scale:1.05}
+#vol{position:absolute;right:12px;top:50%;transform:translateY(-50%);max-width:82%;padding:9px 16px;border-radius:16px;background:rgba(14,19,27,.84);color:#fff;text-align:center;opacity:0;transition:opacity .3s}
+#vol.on{opacity:1;transition-duration:.12s}#vol b{display:block;font-size:26px;font-weight:300;line-height:1.15;font-variant-numeric:tabular-nums}#vol span{display:block;font-size:13px}#vol :empty{display:none}
+.bare #vol{right:auto;left:50%;transform:translate(-50%,-50%)}
 #name,#artist{max-width:min(520px,92%);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:center}
 #name{margin-top:22px;font-size:27px;font-weight:500}
 #artist{margin-top:2px;font-size:18px;font-weight:300;color:color-mix(in srgb,var(--ink) 78%,transparent)}
-.bare #cover{visibility:hidden}.bare #lp,.bare.playing #lp{transform:none}.bare #lp::after{content:"";position:absolute;inset:34%;border-radius:50%;background:radial-gradient(circle,#0c0e12 0 7%,#5b6472 8%)}   /* without a cover, centre the record alone */
+.bare #cover{visibility:hidden}.bare #lp,.bare.playing #lp{translate:none}.bare #lp::after{content:"";position:absolute;inset:34%;border-radius:50%;background:radial-gradient(circle,#0c0e12 0 7%,#5b6472 8%)}   /* without a cover, centre the record alone */
 #slot{flex:none;width:470px;max-width:100%;height:82px;margin-top:10px}
 .idle #art,.idle #name,.idle #artist{display:none}
 .idle #num{display:block}
@@ -33,21 +38,29 @@ body{color:var(--ink);font:17px/1.3 "Apple SD Gothic Neo",-apple-system,sans-ser
 .idle #slot{height:60px;margin-top:34px}
 .big #in>*:not(#slot){display:none}
 .big #slot{position:absolute;margin:0;height:58px;bottom:0}
-@media (prefers-reduced-motion:reduce){#lp{transition:none}}
+@media (prefers-reduced-motion:reduce){#lp,#arm,#vol,#vol.on{transition:none}.over #lp{scale:none}#arm{transform:none!important}}
 </style></head><body class="idle">
 <div id="time"><span id="when" class="fade"></span></div>
-<div id="in"><div id="num" class="fade"></div><div id="week" class="fade"></div><div id="art"><div id="lp"></div><div id="cover"></div></div><div id="name" class="fade"></div><div id="artist" class="fade"></div><div id="slot"></div></div>
+<div id="in"><div id="num" class="fade"></div><div id="week" class="fade"></div><div id="art"><div id="arm"><div id="lp"></div></div><div id="cover"></div><div id="vol"><b></b><span></span></div></div><div id="name" class="fade"></div><div id="artist" class="fade"></div><div id="slot"></div></div>
 <script>
 const $=id=>document.getElementById(id), host=window.webkit?.messageHandlers?.deck, B=document.body;
 const send=(cmd,x={})=>host?.postMessage({cmd,...x});
 const two=n=>String(n).padStart(2,'0');
 const DAYS=['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
-let mu={},big=false,now=()=>new Date(),art=null,last='',sent='';
+let mu={},big=false,now=()=>new Date(),art=null,last='',sent='',spotSent,volTimer;
 /* Report the spot next to the time; the app puts the settings button there. */
 function gear(){const r=$('when').getBoundingClientRect();if(r.width)send('gear',{x:Math.round(r.right+5),y:Math.round((r.top+r.bottom)/2)-2})}
 /* Centre the date by its visible strokes, not by the glyph width. */
 function ink(px){const n=$('num'),g=document.createElement('canvas').getContext('2d');n.style.fontSize=px+'px';g.font=px+'px Ballet';
  const m=g.measureText(n.textContent);n.style.transform=`translateX(${(m.width-m.actualBoundingBoxRight+m.actualBoundingBoxLeft)/2}px)`}
+/* Report where the record shows at rest, slightly larger so that it is easy to hit. A radius of 0 means there is none. */
+function spot(){const a=$('art').getBoundingClientRect(),s=a.width,bare=B.classList.contains('bare'),cx=a.left+s/2+(bare?0:s*.92*(B.classList.contains('playing')?.3:.12)),r=s*.46*1.05+2;
+ const p=[cx,a.top+s/2,s?r:0,bare?cx-r:a.right].map(v=>Math.round(v*10)/10),k=p.join();
+ if(k!==spotSent){spotSent=k;send('record',{cx:p[0],cy:p[1],r:p[2],left:p[3]})}}
+function volume(m){const v=$('vol'),lim=$('art').offsetWidth*.08,known=m.level!=null;
+ B.classList.toggle('held',m.held);$('arm').style.transform=m.held&&m.dy?`translateY(${-lim*Math.tanh(m.dy*.3/lim)}px)`:'';
+ v.firstChild.textContent=known?m.level+'%':'';v.lastChild.textContent=m.note;v.classList.add('on');
+ clearTimeout(volTimer);if(!m.held||!known)volTimer=setTimeout(()=>v.classList.remove('on'),known?1000:2600)}
 /* Weekdays differ in length, so shrink the text to fit. */
 function fit(){
  const w=$('week'),idle=B.classList.contains('idle'),max=Math.min(idle?84:138,innerHeight*(idle?.105:.17));
@@ -56,7 +69,8 @@ function fit(){
  $('art').style.marginTop=-.36*parseFloat(w.style.fontSize)+'px';
  ink(Math.min(390,innerHeight*.48));
  const r=$('slot').getBoundingClientRect(),k=[r.left,r.top,r.width,r.height].map(Math.round),s=k.join();
- if(s!==sent&&r.width){sent=s;send('slot',{x:k[0],y:k[1],w:k[2],h:k[3]})}}
+ if(s!==sent&&r.width){sent=s;send('slot',{x:k[0],y:k[1],w:k[2],h:k[3]})}
+ spot()}
 function tick(){const d=now(),s=[d.getFullYear()%100,d.getMonth()+1,d.getDate()].map(two).join('-')+', '+two(d.getHours())+':'+two(d.getMinutes());
  if(s===last)return;last=s;$('when').textContent=s;gear();$('num').textContent=d.getDate();
  if($('week').textContent!==DAYS[d.getDay()]){$('week').textContent=DAYS[d.getDay()];fit()}}
@@ -69,6 +83,7 @@ function draw(){
 window.deck={update(m){
  if(m.type==='show')look(m);
  if(m.type==='music'){const k=o=>[o.view,o.state,o.name,o.artist,o.artwork].join('\n'),same=k(m)===k(mu);mu=m;if(!same)draw()}
+ if(m.type==='record')B.classList.toggle('over',m.over);if(m.type==='volume')volume(m);
  if(m.type==='settings'){big=!!m.calendarOn;B.classList.toggle('own',m.background==='own');draw();gear()}}};
 const place=()=>{fit();gear()};addEventListener('resize',place);document.fonts.ready.then(place);
 tick();setInterval(tick,1000);send('ready');
