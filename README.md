@@ -14,10 +14,11 @@ A Mac desktop that shows what's playing, today's events, your to-dos and your Gi
 - **Events:** shows every account in the Calendar app, read only. "Expand" opens a month or week view.
 - **To-dos:** a short list you can add to and check off.
 - **Pull requests:** shows review requests and pull requests you opened, and refreshes every five minutes. Click one to open it in your browser.
-- **Background:** uses the album cover, colours that follow the time of day, or your own wallpaper. The app adjusts its colours so the text stays readable.
+- **Background:** uses the album cover, colours that follow the time of day, or your own wallpaper. It changes slowly with the song, on every display at once. Text turns dark on bright covers so it stays readable.
+- **Displays:** the background covers every display. Choose which one shows the time, music and cards; if you unplug it, they move to the main display until it returns.
 - **Languages:** Korean when your Mac is set to Korean, English otherwise. Restart the app after changing the language.
 
-To change the background, position, cards, calendars and open at login, use the gear next to the time or the sun icon in the menu bar.
+To change the background, position, display, cards, calendars and open at login, use the gear next to the time or the sun icon in the menu bar.
 
 ## Requirements
 

@@ -2,14 +2,15 @@
 <html lang="en"><head><meta charset="utf-8"><title>Calendar</title>
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:">
 <style>
-:root{--ink:#f4f1ea;--dim:rgba(244,241,234,.78);--line:rgba(244,241,234,.16);--now:#ffb38a;--sheet:rgba(14,19,27,.45)}
+/* Look.script sets --ink and --d: 0% for white text, 100% for dark text. */
+:root{--ink:#fff;--d:0%;--dim:color-mix(in srgb,var(--ink) 78%,transparent);--line:color-mix(in srgb,var(--ink) 16%,transparent);--sheet:color-mix(in srgb,rgba(250,248,244,.4) var(--d),rgba(14,19,27,.45));--base:color-mix(in srgb,#fff var(--d),#0e131b);--sun:color-mix(in srgb,#a3211a var(--d),#ffaaa0);--onnow:color-mix(in srgb,#fff var(--d),#0e131b);--more:color-mix(in srgb,#d5d8dc var(--d),#39404a);--now:color-mix(in srgb,#8f3a0c var(--d),#ffb38a)}
 *{box-sizing:border-box}
 html,body{margin:0;height:100%;background:transparent;overflow:hidden}
 body{color:var(--ink);font:14px/1.45 "Apple SD Gothic Neo",-apple-system,"Segoe UI","Malgun Gothic","Noto Sans CJK KR",sans-serif;-webkit-user-select:none;user-select:none;cursor:default;word-break:keep-all;overflow-wrap:anywhere}
-main{height:100%;display:flex;flex-direction:column;background:var(--sheet);border:1px solid rgba(255,255,255,.16);border-radius:28px;overflow:hidden}
+main{height:100%;display:flex;flex-direction:column;background:var(--sheet);transition:background-color .6s ease-in-out;border:1px solid rgba(255,255,255,.16);border-radius:28px;overflow:hidden}
 .own{--sheet:rgba(14,19,27,.66)}
 button{font:inherit;color:inherit;background:none;border:0;padding:0;border-radius:8px}
-button:hover{background:rgba(244,241,234,.12)}
+button:hover{background:color-mix(in srgb,var(--ink) 12%,transparent)}
 :focus-visible{outline:2px solid var(--now);outline-offset:-2px}
 [hidden]{display:none!important}
 header{flex:none;display:flex;align-items:center;gap:4px;padding:16px 16px 12px 24px}
@@ -19,10 +20,10 @@ header .ic{width:30px;padding:0;display:grid;place-items:center}
 .ic svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .seg{display:flex;margin:0 8px;border:1px solid var(--line);border-radius:9px}
 .seg button{height:28px}
-.seg [aria-pressed=true]{background:rgba(244,241,234,.2)}
+.seg [aria-pressed=true]{background:color-mix(in srgb,var(--ink) 20%,transparent)}
 #notice{flex:none;display:flex;align-items:center;gap:12px;padding:0 24px 12px;color:var(--dim)}
 #notice button{color:var(--ink);padding:4px 12px;border:1px solid var(--line)}
-.sun{color:#ffaaa0}
+.sun{color:var(--sun)}
 /* Month */
 #month{flex:1;min-height:0;display:flex;border-top:1px solid var(--line)}
 #left{flex:1;min-width:0;display:flex;flex-direction:column}
@@ -30,13 +31,13 @@ header .ic{width:30px;padding:0;display:grid;place-items:center}
 #names span{padding-left:9px}
 #grid{flex:1;min-height:0;display:grid;grid-template:repeat(6,minmax(0,1fr))/repeat(7,minmax(0,1fr))}
 .cell{display:flex;flex-direction:column;justify-content:flex-start;align-items:stretch;text-align:left;overflow:hidden;min-width:0;padding:2px 3px 0;border-top:1px solid var(--line);border-radius:0}
-.cell[aria-pressed=true]{background:rgba(244,241,234,.14)}
+.cell[aria-pressed=true]{background:color-mix(in srgb,var(--ink) 14%,transparent)}
 .num{flex:none;align-self:flex-start;min-width:20px;height:20px;padding:0 5px;margin:0 1px 1px;border-radius:10px;text-align:center;font-size:12px;line-height:20px;font-variant-numeric:tabular-nums}
-.today .num{background:var(--now);color:#0e131b;font-weight:700}
+.today .num{background:var(--now);color:var(--onnow);font-weight:700}
 .out>*{opacity:.6}
 .chip,.more{flex:none;display:block;height:17px;margin-bottom:1px;font-size:12px;line-height:17px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .chip{padding-left:7px;border-radius:3px;box-shadow:inset 3px 0 var(--c)}
-.chip.fill,.block,.bar{background:color-mix(in srgb,var(--c) 38%,#0e131b)}
+.chip.fill,.block,.bar{background:color-mix(in srgb,var(--c) 38%,var(--base))}
 .more{padding-left:7px;color:var(--dim)}
 /* Week */
 #week{flex:1;min-height:0;display:flex;flex-direction:column;border-top:1px solid var(--line);--g:52px;--h:44px}
@@ -45,8 +46,8 @@ header .ic{width:30px;padding:0;display:grid;place-items:center}
 .r7{display:grid;grid-template-columns:var(--g) repeat(7,minmax(0,1fr))}
 .hd{height:34px;border-radius:0;font-size:13px;color:var(--dim)}
 .hd .num{display:inline-block;margin:0 0 0 3px;font-size:13px;color:var(--ink)}
-.hd.today .num{color:#0e131b}
-.hd[aria-pressed=true]{background:rgba(244,241,234,.14)}
+.hd.today .num{color:var(--onnow)}
+.hd[aria-pressed=true]{background:color-mix(in srgb,var(--ink) 14%,transparent)}
 #all{grid-auto-rows:20px;padding-bottom:3px}
 #all .lab{grid-area:1/1;font-size:12px;line-height:19px;color:var(--dim);text-align:right;padding-right:8px}
 .bar{height:18px;margin:0 2px;padding:0 6px 0 8px;border-radius:4px;box-shadow:inset 3px 0 var(--c);font-size:12px;line-height:18px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:left;min-width:0}
@@ -55,22 +56,22 @@ header .ic{width:30px;padding:0;display:grid;place-items:center}
 .hrs{position:relative}
 .hrs span{position:absolute;right:8px;font-size:12px;line-height:16px;color:var(--dim);transform:translateY(-50%);font-variant-numeric:tabular-nums}
 .col{position:relative;background:repeating-linear-gradient(transparent 0 calc(var(--h) - 1px),var(--line) calc(var(--h) - 1px) var(--h));border-left:1px solid var(--line);min-width:0}
-.col.today{background-color:rgba(255,179,138,.06)}
-.block{position:absolute;display:flex;align-items:flex-start;padding:2px 3px 0 7px;border-radius:4px;box-shadow:inset 3px 0 var(--c),0 0 0 1px #0e131b;font-size:12px;line-height:15px;overflow:hidden;text-align:left;word-break:break-all}
+.col.today{background-color:color-mix(in srgb,var(--now) 6%,transparent)}
+.block{position:absolute;display:flex;align-items:flex-start;padding:2px 3px 0 7px;border-radius:4px;box-shadow:inset 3px 0 var(--c),0 0 0 1px var(--base);font-size:12px;line-height:15px;overflow:hidden;text-align:left;word-break:break-all}
 .block span{position:relative;z-index:3;background:inherit;display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden}
-.block.over{padding:2px 0 0;justify-content:center;background:#39404a;box-shadow:0 0 0 1px #0e131b}
+.block.over{padding:2px 0 0;justify-content:center;background:var(--more);box-shadow:0 0 0 1px var(--base)}
 .chip:hover,.block:hover,.bar:hover{filter:brightness(1.2)}
 .nowl{position:absolute;left:0;right:0;height:2px;margin-top:-1px;background:var(--now);z-index:2;pointer-events:none}
 .nowl::before{content:"";position:absolute;left:-4px;top:-3px;width:8px;height:8px;border-radius:4px;background:var(--now)}
 </style></head><body><main>
-<header><h1 id="title"></h1>
+<header class="fade"><h1 id="title"></h1>
 <button class="ic" id="prev"></button><button id="today"></button><button class="ic" id="next"></button>
 <div class="seg"><button id="m"></button><button id="w"></button></div>
 <button class="ic" id="close"></button></header>
-<div id="notice" hidden></div>
-<div id="month" hidden><div id="left"><div id="names"></div><div id="grid"></div></div>
+<div id="notice" class="fade" hidden></div>
+<div id="month" class="fade" hidden><div id="left"><div id="names"></div><div id="grid"></div></div>
 </div>
-<div id="week" hidden><div id="top"><div class="r7" id="heads"></div><div class="r7" id="all"></div></div><div id="roll"><div class="r7" id="time"></div></div></div>
+<div id="week" class="fade" hidden><div id="top"><div class="r7" id="heads"></div><div class="r7" id="all"></div></div><div id="roll"><div class="r7" id="time"></div></div></div>
 </main>
 <script>
 const $=id=>document.getElementById(id), host=window.webkit?.messageHandlers?.deck;
@@ -189,6 +190,7 @@ setInterval(()=>{const m=mins(Date.now());if(m===lastMin)return;lastMin=m;const 
  else if(mode==='week')nowLine()},1000);
 addEventListener('resize',draw);
 window.deck={update(m){
+ if(m.type==='show')look(m);
  if(m.type==='today')$('today').click();
  if(m.type==='settings')document.documentElement.classList.toggle('own',m.background==='own');
  if(m.type==='settings'){const f=(m.firstWeekday||1)-1,changed=f!==first;first=f;

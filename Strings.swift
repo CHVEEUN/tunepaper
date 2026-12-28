@@ -32,6 +32,7 @@ enum Strings {
         "spotifyDenied": ("스포티파이 제어 권한이 꺼져 있어요.", "Spotify access is off."), "spotifyMissing": ("스포티파이 앱을 설치하면 음악이 나와요.", "Install Spotify to play music."),
         "getSpotify": ("설치 페이지 열기", "Get Spotify"),
         // Settings menu
+        "display": ("표시할 모니터", "Display"), "mainDisplay": ("주 화면", "Main display"), "notConnected": ("연결 안 됨", "not connected"),
         "app": ("Tunepaper", "Tunepaper"), "settings": ("설정", "Settings"), "background": ("배경", "Background"), "bgCover": ("재생 중인 앨범 커버", "Album cover"),
         "bgSky": ("시간에 따라 바뀌는 하늘", "Sky that follows the time"), "bgOwn": ("내 기존 배경화면 유지", "Keep my wallpaper"),
         "position": ("위치", "Position"), "left": ("왼쪽", "Left"), "right": ("오른쪽", "Right"), "bigCalendar": ("캘린더 크게 보기", "Large calendar"),

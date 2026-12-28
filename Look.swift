@@ -7,12 +7,15 @@ struct Look {
     static let n = 32
     static let darkGlass = RGB(14, 19, 27) / 255, lightGlass = RGB(250, 248, 244) / 255
     static let lightInk = RGB(255, 255, 255) / 255, darkInk = RGB(20, 22, 26) / 255
+    static let accent = RGB(255, 179, 138) / 255, darkAccent = RGB(143, 58, 12) / 255      // same as --now in the pages
     static let dim = 0.78          // opacity of dimmed text; same value in stage.html and controls.html
     static let cardDim = 0.88      // dimmed text on cards; same value as --dim in panel.html
-    var light = true               // is the text on the cards white?
-    var glass = 0.42, center = 0.4, right = 0.3
+    var light = true               // white text on everything, or dark text on everything
+    var veil = 0.4                 // strength of the even overlay on every display: black under white text, white under dark text
+    var ink = lightInk
+    var glass = 0.42
     var fill = darkGlass           // card fill, lightly tinted with the background behind it
-    static let maxLight = 0.22     // use dark cards when light ones would need a stronger fill than this (the background is not evenly bright)
+    static let fine = 0.3          // keep white text while it needs no stronger overlay than this
 
     // MARK: Colour maths
     static func lum(_ c: RGB) -> Double {
@@ -51,7 +54,7 @@ struct Look {
     }
 
     /// The blurred cover colour at a point on screen (from the top left), before darkening.
-    static func color(_ g: [RGB], _ x: Double, _ y: Double, _ size: CGSize, calm: Bool) -> RGB {
+    static func color(_ g: [RGB], _ x: Double, _ y: Double, _ size: CGSize, calm: Bool, bright: Bool = false) -> RGB {
         let w = size.width, h = size.height, s = max(w, h) * 1.24
         let u = (x + (s - w) / 2) / s * Double(n) - 0.5, v = (y + (s - h) / 2) / s * Double(n) - 0.5
         let sigma = 70 / s * Double(n)
@@ -64,65 +67,51 @@ struct Look {
         var c = sum / total
         let gray = RGB(repeating: 0.213 * c.x + 0.715 * c.y + 0.072 * c.z), sat = calm ? 0.65 : 1.1
         c = gray + (c - gray) * sat
-        if calm { c *= 0.72 }
+        if calm && !bright { c *= 0.72 }
         return c.clamped(lowerBound: .zero, upperBound: .one)
     }
 
-    /// A dark overlay that only changes horizontally. To avoid a visible edge, it runs from the screen edge to the centre text and on to the other edge along curves that start and end flat.
     struct Zones { var cards: ClosedRange<Double>, stage: ClosedRange<Double>, width: Double, iconsRight: Bool
         var mid: Double { (stage.lowerBound + stage.upperBound) / 2 }
         /// The width used by small text (song title, time, progress bar)
         var text: ClosedRange<Double> { max(stage.lowerBound, mid - 260)...min(stage.upperBound, mid + 260) }
     }
-    static func stops(_ z: Zones, center: Double, right: Double) -> [(x: Double, a: Double)] {
-        func ease(_ x0: Double, _ a0: Double, _ x1: Double, _ a1: Double) -> [(x: Double, a: Double)] {
-            (0...24).map { let t = Double($0) / 24; return (x0 + (x1 - x0) * t, a0 + (a1 - a0) * t * t * (3 - 2 * t)) }
-        }
-        // With icons, it changes only up to the inner edge of the outermost icon column and stays even after that.
-        let far = z.iconsRight && right > 0 ? max(z.width - 110, z.text.upperBound + 1) : z.width
-        return ease(0, 0, z.text.lowerBound, center) + ease(z.text.upperBound, center, far, right) + [(z.width, right)]
-    }
-    static func shade(_ s: [(x: Double, a: Double)], _ x: Double) -> Double {
-        guard let i = s.firstIndex(where: { $0.x >= x }), i > 0 else { return s.first?.a ?? 0 }
-        let a = s[i - 1], b = s[i]
-        return b.x == a.x ? b.a : a.a + (b.a - a.a) * (x - a.x) / (b.x - a.x)
-    }
 
     static func solve(_ g: [RGB], _ size: CGSize, _ z: Zones, calm: Bool) -> Look {
-        func points(_ r: ClosedRange<Double>) -> [(x: Double, c: RGB)] {
-            stride(from: 0.0, through: 1, by: 0.125).flatMap { i in stride(from: 0.03, through: 0.97, by: 0.094).map { j in
-                let x = r.lowerBound + (r.upperBound - r.lowerBound) * i
-                return (x, color(g, x, size.height * j, size, calm: calm))
+        func points(_ r: ClosedRange<Double>, _ calm: Bool, _ bright: Bool) -> [RGB] {
+            stride(from: 0.0, through: 1, by: 0.0625).flatMap { i in stride(from: 0.03, through: 0.97, by: 0.047).map { j in
+                color(g, r.lowerBound + (r.upperBound - r.lowerBound) * i, size.height * j, size, calm: calm, bright: bright)
             } }
-        }
-        func wideRows(_ rows: ClosedRange<Double>) -> [(x: Double, c: RGB)] {
-            stride(from: z.stage.lowerBound + 6, through: z.stage.upperBound - 6, by: 24).flatMap { x in stride(from: rows.lowerBound, through: rows.upperBound, by: 0.04).map { (x, color(g, x, size.height * $0, size, calm: calm)) } }
         }
         func least(_ from: Double, _ to: Double, _ ok: (Double) -> Bool) -> Double {
             stride(from: from, through: to, by: 0.02).first(where: ok) ?? to
         }
+        /// The weakest even overlay that makes the text readable: 4.5:1 for small dimmed text (a little more to allow for error), 3:1 for the large weekday and date.
+        func veil(light: Bool, calm: Bool) -> (a: Double, ink: RGB) {
+            let small = points(z.text, calm, !light), wide = points(z.stage, calm, !light), over: RGB = light ? .zero : .one
+            let ink = light ? lightInk : shadeOfInk(small)
+            // macOS always draws icon names in white with a shadow, so white text also looks after them a little.
+            let icons = light && z.iconsRight ? points(max(z.width - 230, z.stage.upperBound)...z.width, calm, false) : []
+            return (least(0, 0.8) { a in
+                small.allSatisfy { let b = mix($0, over, a); return contrast(mix(b, ink, dim), b) >= (light ? 4.8 : 5.2) }
+                    && wide.allSatisfy { contrast(ink, mix($0, over, a)) >= 3 } && icons.allSatisfy { contrast(ink, mix($0, over, a)) >= 2 }
+            }, ink)
+        }
         var l = Look()
-        // macOS adds a shadow to icon names, so aim for 3:1.
-        let icons = points(max(z.width - 230, z.stage.upperBound)...z.width)
-        l.right = z.iconsRight ? least(0, 0.6) { a in icons.allSatisfy { contrast(lightInk, mix($0.c, .zero, a)) >= 3 } } : 0
-        let small = points(z.text), wide = points(z.stage)
-        // Small text gets 4.5:1 even when dimmed (4.8 to allow for error); the large weekday gets 3:1.
-        l.center = least(0, 0.7) { a in
-            let s = stops(z, center: a, right: l.right)
-            return small.allSatisfy { let b = mix($0.c, .zero, a); return contrast(mix(b, lightInk, dim), b) >= 4.8 }
-                && wide.allSatisfy { contrast(lightInk, mix($0.c, .zero, shade(s, $0.x))) >= 3 }
-        }
+        // Chosen from the cover at full brightness, so the same album keeps its version when the music stops.
+        let white = veil(light: true, calm: false).a
+        l.light = white <= fine || veil(light: false, calm: false).a >= white - 0.04
+        (l.veil, l.ink) = veil(light: l.light, calm: calm)
         // Cards leave the background alone and rely on their own fill for readable text.
-        let s = stops(z, center: l.center, right: l.right), under = points(z.cards).map { mix($0.c, .zero, shade(s, $0.x)) }
-        func need(_ fill: RGB, _ ink: RGB, _ from: Double) -> Double {
-            least(from, 0.9) { a in under.allSatisfy { let b = mix($0, fill, a); return contrast(mix(b, ink, cardDim), b) >= 4.8 } }
-        }
-        let dark = tint(under, dark: true), pale = tint(under, dark: false)
-        let white = need(dark, lightInk, 0.12), black = need(pale, darkInk, 0.10)
-        l.light = black > maxLight || white <= black
-        l.glass = l.light ? white : black
-        l.fill = l.light ? dark : pale
+        let under = points(z.cards, calm, !l.light).map { mix($0, l.light ? .zero : .one, l.veil) }
+        l.fill = tint(under, dark: l.light)
+        l.glass = least(l.light ? 0.12 : 0.10, 0.9) { a in under.allSatisfy { let b = mix($0, l.fill, a); return contrast(mix(b, l.ink, cardDim), b) >= 4.8 && contrast(l.light ? accent : darkAccent, b) >= 3.3 } }
         return l
+    }
+    /// Dark text with a hint of the album's colour.
+    static func shadeOfInk(_ cs: [RGB]) -> RGB {
+        let c = cs.reduce(.zero, +) / Double(max(cs.count, 1)), gray = RGB(repeating: (c.x + c.y + c.z) / 3)
+        return (darkInk + (c - gray) * 0.25).clamped(lowerBound: RGB(repeating: 0.03), upperBound: RGB(repeating: 0.17))
     }
 
     /// A fill tinted with the average colour behind the cards. Stays near the base colour on dark backgrounds, where hue is unreliable.
@@ -131,4 +120,18 @@ struct Look {
         guard top > 0.02 else { return base }
         return mix(base, c / top * (dark ? 0.13 : 1), (dark ? 0.8 : 0.45) * min(1, top / 0.4))
     }
+
+    /// Runs in the pages with text and changes their colours together with the 2-second background change.
+    /// The colour variables change once, while the text is faded out halfway: WebKit keeps some memory for every change of a variable, and repainting text costs CPU.
+    static let script = """
+    const look=(()=>{
+     const root=document.documentElement,quiet=()=>document.hidden||matchMedia('(prefers-reduced-motion:reduce)').matches;
+     let shown,timer;
+     return m=>{clearTimeout(timer);const first=!shown,flip=!first&&shown.light!==m.light;
+      const put=()=>{if(shown?.ink!==''+m.ink)root.style.setProperty('--ink',`rgb(${m.ink})`);if(shown?.light!==m.light)root.style.setProperty('--d',m.light?'0%':'100%');shown={light:m.light,ink:''+m.ink}};
+      document.querySelectorAll('.card').forEach(e=>{e.style.transition=first||quiet()?'none':'background-color 2s ease-in-out';e.style.backgroundColor=`rgba(${m.fill},${m.glass})`});
+      if(first||quiet())return put();
+      if(flip)document.querySelectorAll('.fade').forEach(e=>e.animate([{},{opacity:0,offset:.5},{}],{delay:600,duration:800,easing:'ease-in-out'}));
+      timer=setTimeout(put,1000)}})();
+    """
 }

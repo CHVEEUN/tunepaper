@@ -80,7 +80,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     let pullRequests = PullRequests()
     var live = false                       // show the music view (playing, or paused for less than 5 minutes)
     var fetching = ""
-    var lookKey = ""
+    var lookKey = "", lookID = 0, waiting: Set<ObjectIdentifier> = [], nextShow: [String: Any]?, shownAt = Date.distantPast
 
     var calendarOn: Bool { !defaults.bool(forKey: "calendarOff") }
     var settings: [String: Any] {
@@ -88,22 +88,35 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
          "calMode": defaults.string(forKey: "calMode") ?? "month", "firstWeekday": Calendar.current.firstWeekday]
     }
 
-    struct Display: Equatable { var id: CGDirectDisplayID, frame, visible: NSRect, scale: CGFloat }
+    struct Display: Equatable { var id: CGDirectDisplayID, frame, visible: NSRect, scale: CGFloat, uuid = "", name = "" }
     var displays: () -> [Display] = {
         NSScreen.screens.map { s in
             let id = (s.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value ?? 0
-            return Display(id: id, frame: s.frame, visible: s.visibleFrame, scale: s.backingScaleFactor)
+            // The ID can change when a display is connected again, so the choice is stored as a UUID.
+            let uuid = CGDisplayCreateUUIDFromDisplayID(id).map { CFUUIDCreateString(nil, $0.takeRetainedValue()) as String } ?? ""
+            return Display(id: id, frame: s.frame, visible: s.visibleFrame, scale: s.backingScaleFactor, uuid: uuid, name: s.localizedName)
         }
+    }
+    /// The display with the time, music and cards: the chosen one while it is connected, otherwise the main one.
+    var home: Display? {
+        let chosen = defaults.string(forKey: "display") ?? ""
+        return applied.first { !chosen.isEmpty && $0.uuid == chosen } ?? applied.first
     }
 
     /// Default layout. The edge opposite the cards stays free for desktop icons.
     struct Places { var screen, cards, stage, calendar: NSRect }
     var places: Places? {
-        guard let s = applied.first else { return nil }
+        guard let s = home else { return nil }
         let v = s.visible, f = s.frame, margin: CGFloat = 32, width: CGFloat = 300, left = side == "left"
         let cards = NSRect(x: left ? v.minX + margin : v.maxX - margin - width, y: v.minY + 20, width: width, height: v.height - 48)
-        let half = max(200, min(430, (left ? f.midX - cards.maxX : cards.minX - f.midX) - 24)).rounded(.down)
-        let stage = NSRect(x: f.midX - half, y: v.minY + 14, width: half * 2, height: v.height - 42)
+        var half = min(430, (left ? f.midX - cards.maxX : cards.minX - f.midX) - 24), mid = f.midX
+        // On a narrow or upright display there is little room around the middle, so centre the view in the space next to the cards.
+        if half < 300 {
+            half = max(200, min(300, (left ? v.maxX - margin - cards.maxX - 24 : cards.minX - 24 - v.minX - margin) / 2))
+            mid = left ? max(f.midX, cards.maxX + 24 + half) : min(f.midX, cards.minX - 24 - half)
+        }
+        half = half.rounded(.down)
+        let stage = NSRect(x: mid - half, y: v.minY + 14, width: half * 2, height: v.height - 42)
         let calendar = NSRect(x: stage.minX, y: stage.minY + 72, width: stage.width, height: stage.height - 72 - 38)
         return Places(screen: f, cards: cards, stage: stage, calendar: calendar)
     }
@@ -142,7 +155,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     func makeWeb(_ page: String, _ frame: NSRect) -> WKWebView {
         let cfg = WKWebViewConfiguration()
         cfg.userContentController.add(Relay(self), name: "deck")
-        cfg.userContentController.addUserScript(WKUserScript(source: Strings.script(), injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        cfg.userContentController.addUserScript(WKUserScript(source: Strings.script() + Look.script, injectionTime: .atDocumentStart, forMainFrameOnly: true))
         let w = ClickWebView(frame: NSRect(origin: .zero, size: frame.size), configuration: cfg)
         w.navigationDelegate = self
         w.setValue(false, forKey: "drawsBackground")
@@ -188,7 +201,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
             if let b = backgrounds[d.id] {
                 if b.window.frame != d.frame { b.window.setFrame(d.frame, display: true) }
                 if !b.window.isVisible { b.window.orderFront(nil) }
-                sendPlain(b.web)
                 continue
             }
             let w = NSWindow(contentRect: d.frame, styleMask: .borderless, backing: .buffered, defer: false)
@@ -207,11 +219,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
             DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak w] in w?.alphaValue = 1 }      // in case the page never reports
         }
     }
-    /// Only the first display has text, so the pages on the others are told not to darken the picture.
-    func sendPlain(_ web: WKWebView) {
-        let first = applied.first.flatMap { backgrounds[$0.id]?.web }
-        web.evaluateJavaScript("window.deck&&deck.plain(\(web !== first));0", completionHandler: nil)
-    }
     func drop(_ web: WKWebView) {
         web.configuration.userContentController.removeScriptMessageHandler(forName: "deck")
         webViews.removeAll { $0 === web }
@@ -224,6 +231,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         controlsWindow = makePanel("controls", NSRect(x: p.stage.midX - 235, y: p.stage.minY, width: 470, height: 82)).0
         (cardsWindow, cardsWeb) = makePanel("panel", p.cards)
         gearWindow = makeGear(NSRect(x: p.stage.midX + 86, y: p.stage.maxY - 31, width: Self.gearSize, height: Self.gearSize))
+        tintGear(animated: false)
         if hiddenCards.count == cards.count { cardsWindow?.orderOut(nil) }
         placeCalendar()
     }
@@ -247,7 +255,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     func makeGear(_ f: NSRect) -> NSWindow {
         let b = GearButton(frame: NSRect(origin: .zero, size: f.size))
         b.image = NSImage(systemSymbolName: "gearshape.fill", accessibilityDescription: S("settings"))?.withSymbolConfiguration(.init(pointSize: 14, weight: .regular))
-        b.isBordered = false; b.imagePosition = .imageOnly; b.contentTintColor = .white
+        b.isBordered = false; b.imagePosition = .imageOnly; b.contentTintColor = .white; b.wantsLayer = true
         b.alphaValue = 0.5; b.toolTip = S("settings")
         b.target = self; b.action = #selector(openMenu(_:))
         let p = emptyPanel(f, above: 2)
@@ -311,21 +319,51 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     }
     func applyLook() {
         guard let p = places else { return }
-        let key = "\(background) \(side) \(live) \(p.screen) \(p.stage) \(defaults.string(forKey: "coverURL") ?? "")"
+        let hour = Calendar.current.component(.hour, from: Date()), day = background == "sky" && (5..<20).contains(hour)
+        let key = "\(background) \(day) \(side) \(live) \(p.screen) \(p.stage) \(defaults.string(forKey: "coverURL") ?? "")"
         guard key != lookKey else { return }
         lookKey = key
         let w = p.screen.width, x0 = p.screen.minX
         let zones = Look.Zones(cards: (p.cards.minX - x0)...(p.cards.maxX - x0), stage: (p.stage.minX - x0)...(p.stage.maxX - x0), width: w, iconsRight: side == "left")
         var look = Look(), cover = ""
         if background == "own" { look.glass = 0.6 }
+        else if background == "sky" { look.veil = day ? 0.46 : 0.2 }
         else if background == "cover", let d = defaults.data(forKey: "cover"), let g = Look.grid(d) {
             look = Look.solve(g, p.screen.size, zones, calm: !live)
             cover = "data:image/png;base64," + d.base64EncodedString()
             if let c = Look.average(d) { baseColor = c; backgrounds.values.forEach { $0.window.backgroundColor = c } }
         }
-        push(["type": "look", "cover": cover, "calm": !live, "light": look.light,
-              "fill": [look.fill.x, look.fill.y, look.fill.z].map { ($0 * 255).rounded() }, "glass": look.glass,
-              "stops": Look.stops(zones, center: look.center, right: look.right).map { [$0.x / w, $0.a] }])
+        func rgb(_ c: Look.RGB) -> [Double] { [c.x, c.y, c.z].map { ($0 * 255).rounded() } }
+        lookID += 1
+        let filter = live ? [1.1, 1] : [0.65, look.light ? 0.72 : 1]       // saturation and brightness
+        latest["look"] = ["type": "look", "id": lookID, "cover": cover, "filter": filter, "light": look.light, "veil": look.veil]
+        nextShow = ["type": "show", "id": lookID, "light": look.light, "ink": rgb(look.ink), "fill": rgb(look.fill), "glass": look.glass]
+        // Every display loads the picture first. Then all pages change together.
+        let webs = backgrounds.values.filter { $0.window.isVisible }.map(\.web)
+        waiting = Set(webs.map(ObjectIdentifier.init))
+        send(latest["look"]!, to: backgrounds.values.map(\.web))
+        if webs.isEmpty { return showLook() }
+        let id = lookID
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in if self?.lookID == id { self?.showLook() } }
+    }
+    func showLook() {
+        guard let m = nextShow else { return }
+        let wait = 0.6 - Date().timeIntervalSince(shownAt)      // when songs are skipped quickly, start at most one change every 0.6 seconds
+        if wait > 0 {
+            let id = lookID
+            DispatchQueue.main.asyncAfter(deadline: .now() + wait) { [weak self] in if self?.lookID == id { self?.showLook() } }
+            return
+        }
+        nextShow = nil; shownAt = Date()
+        push(m)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) { [weak self] in self?.tintGear(animated: true) }      // together with the text
+    }
+    func tintGear(animated: Bool) {
+        guard let b = gearWindow?.contentView as? GearButton, let c = latest["show"]?["ink"] as? [Double] else { return }
+        let color = NSColor(srgbRed: c[0] / 255, green: c[1] / 255, blue: c[2] / 255, alpha: 1)
+        guard b.contentTintColor != color else { return }
+        if animated { let t = CATransition(); t.type = .fade; t.duration = 0.6; b.layer?.add(t, forKey: "tint") }
+        b.contentTintColor = color
     }
 
     func webView(_ w: WKWebView, decidePolicyFor a: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
@@ -340,7 +378,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     }
     func send(_ m: [String: Any], to webs: [WKWebView]) {
         guard let d = try? JSONSerialization.data(withJSONObject: m), let s = String(data: d, encoding: .utf8) else { return }
-        for w in webs { w.evaluateJavaScript("window.deck&&deck.update(\(s));0", completionHandler: nil) }
+        // The script text stays the same and the message is an argument: WebKit keeps memory for every new script text.
+        for w in webs { w.callAsyncJavaScript("window.deck?.update(JSON.parse(m))", arguments: ["m": s], in: nil, in: .page, completionHandler: nil) }
     }
 
     func handle(_ cmd: String, _ body: [String: Any], from web: WKWebView?) {
@@ -348,8 +387,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         case "ready":
             latest["settings"] = settings
             if latest["music"] != nil { latest["music"] = musicMessage() }   // use the current playback position
-            if let web, backgrounds.values.contains(where: { $0.web === web }) { sendPlain(web) }
             for m in latest.values { push(m, to: web) }
+        case "loaded":
+            guard let web, body["id"] as? Int == lookID, waiting.remove(ObjectIdentifier(web)) != nil, waiting.isEmpty else { return }
+            showLook()
         case "painted": backgrounds.values.first { $0.web === web }?.window.alphaValue = 1
         case "saveTodos":
             guard let t = body["todos"] as? [[String: Any]] else { return }
@@ -629,6 +670,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         let s = sub(S("position"))
         add(s, S("left"), #selector(setSide(_:)), "left", on: side == "left")
         add(s, S("right"), #selector(setSide(_:)), "right", on: side == "right")
+        let chosen = defaults.string(forKey: "display") ?? "", now = displays()
+        if now.count > 1 || !chosen.isEmpty {
+            let d = sub(S("display"))
+            add(d, S("mainDisplay"), #selector(setDisplay(_:)), "", on: chosen.isEmpty)
+            for (n, x) in now.enumerated() where !x.uuid.isEmpty {
+                let twin = now.filter { $0.name == x.name }.count > 1
+                add(d, twin ? "\(x.name) (\(n + 1))" : x.name, #selector(setDisplay(_:)), x.uuid, on: x.uuid == chosen)
+            }
+            if !chosen.isEmpty, !now.contains(where: { $0.uuid == chosen }) {
+                let i = NSMenuItem(title: "\(defaults.string(forKey: "displayName") ?? "") (\(S("notConnected")))", action: nil, keyEquivalent: "")
+                i.state = .on; d.addItem(i)
+            }
+        }
         add(m, S("bigCalendar"), #selector(toggleCalendarView), on: calendarOn)
         let k = sub(S("cards"))
         for c in cards { add(k, S(c), #selector(toggleCard(_:)), c, on: !hiddenCards.contains(c)) }
@@ -644,6 +698,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     }
     @objc func setBackground(_ i: NSMenuItem) { defaults.set(i.representedObject as? String, forKey: "background"); layoutWindows() }
     @objc func setSide(_ i: NSMenuItem) { defaults.set(i.representedObject as? String, forKey: "side"); layoutWindows() }
+    @objc func setDisplay(_ i: NSMenuItem) {
+        defaults.set(i.representedObject as? String, forKey: "display"); defaults.set(i.title, forKey: "displayName")
+        layoutWindows()
+    }
     @objc func toggleCalendarView() { showCalendar(!calendarOn) }
     @objc func toggleCard(_ i: NSMenuItem) {
         guard let id = i.representedObject as? String else { return }

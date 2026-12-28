@@ -3,14 +3,16 @@
 <!-- Display only, so every click passes through. The controls.html window sits over #slot for the parts you press. -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src https://i.scdn.co data:; font-src file:">
 <style>
+/* Look.script sets --ink. */
+:root{--ink:#fff}
 @font-face{font-family:Ballet;src:url(Ballet.ttf)}
 *{box-sizing:border-box}
 html,body{margin:0;height:100%;background:transparent;overflow:hidden}
-body{color:#fff;font:17px/1.3 "Apple SD Gothic Neo",-apple-system,sans-serif;-webkit-user-select:none;cursor:default;position:relative}
+body{color:var(--ink);font:17px/1.3 "Apple SD Gothic Neo",-apple-system,sans-serif;-webkit-user-select:none;cursor:default;position:relative}
 /* Keeping your own wallpaper: its brightness is unknown, so use dark glass. */
 .own::before{content:"";position:absolute;inset:0;z-index:-1;background:rgba(14,19,27,.7);border-radius:28px}
 .own #time{top:10px}
-#time{position:absolute;top:0;left:0;right:0;height:26px;text-align:center;font-size:18px;font-weight:300;letter-spacing:.17em;padding-left:.17em;font-variant-numeric:tabular-nums;color:rgba(255,255,255,.78);white-space:nowrap}
+#time{position:absolute;top:0;left:0;right:0;height:26px;text-align:center;font-size:18px;font-weight:300;letter-spacing:.17em;padding-left:.17em;font-variant-numeric:tabular-nums;color:color-mix(in srgb,var(--ink) 78%,transparent);white-space:nowrap}
 #in{position:absolute;inset:30px 0 0;display:flex;flex-direction:column;align-items:center;justify-content:center}
 #week{font-weight:100;line-height:1;letter-spacing:.19em;padding-left:.19em;white-space:nowrap;width:max-content}
 #num{display:none;font-family:Ballet,"Snell Roundhand",cursive;line-height:.72;white-space:nowrap;padding:.45em .6em;margin:-.45em 0}   /* padding so that strokes outside the box are not clipped */
@@ -22,7 +24,7 @@ body{color:#fff;font:17px/1.3 "Apple SD Gothic Neo",-apple-system,sans-serif;-we
 .playing #lp{transform:translateX(30%)}
 #name,#artist{max-width:min(520px,92%);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:center}
 #name{margin-top:22px;font-size:27px;font-weight:500}
-#artist{margin-top:2px;font-size:18px;font-weight:300;color:rgba(255,255,255,.78)}
+#artist{margin-top:2px;font-size:18px;font-weight:300;color:color-mix(in srgb,var(--ink) 78%,transparent)}
 .bare #cover{visibility:hidden}.bare #lp,.bare.playing #lp{transform:none}.bare #lp::after{content:"";position:absolute;inset:34%;border-radius:50%;background:radial-gradient(circle,#0c0e12 0 7%,#5b6472 8%)}   /* without a cover, centre the record alone */
 #slot{flex:none;width:470px;max-width:100%;height:82px;margin-top:10px}
 .idle #art,.idle #name,.idle #artist{display:none}
@@ -33,8 +35,8 @@ body{color:#fff;font:17px/1.3 "Apple SD Gothic Neo",-apple-system,sans-serif;-we
 .big #slot{position:absolute;margin:0;height:58px;bottom:0}
 @media (prefers-reduced-motion:reduce){#lp{transition:none}}
 </style></head><body class="idle">
-<div id="time"><span id="when"></span></div>
-<div id="in"><div id="num"></div><div id="week"></div><div id="art"><div id="lp"></div><div id="cover"></div></div><div id="name"></div><div id="artist"></div><div id="slot"></div></div>
+<div id="time"><span id="when" class="fade"></span></div>
+<div id="in"><div id="num" class="fade"></div><div id="week" class="fade"></div><div id="art"><div id="lp"></div><div id="cover"></div></div><div id="name" class="fade"></div><div id="artist" class="fade"></div><div id="slot"></div></div>
 <script>
 const $=id=>document.getElementById(id), host=window.webkit?.messageHandlers?.deck, B=document.body;
 const send=(cmd,x={})=>host?.postMessage({cmd,...x});
@@ -65,6 +67,7 @@ function draw(){
   if(mu.artwork!==art){art=mu.artwork;if(/^(https:\/\/i\.scdn\.co\/|data:image\/)/.test(art||'')){const im=new Image(),a=art;im.alt='';im.onload=()=>{if(a!==art)return;const c=$('cover'),old=c.lastElementChild;c.append(im);if(old){im.className='in';im.onanimationend=()=>{im.className='';if(im.parentNode===c)while(c.firstElementChild!==im)c.firstElementChild.remove()}}};im.onerror=()=>{if(a===art)$('cover').replaceChildren()};im.src=a}else $('cover').replaceChildren()}}
  fit()}
 window.deck={update(m){
+ if(m.type==='show')look(m);
  if(m.type==='music'){const k=o=>[o.view,o.state,o.name,o.artist,o.artwork].join('\n'),same=k(m)===k(mu);mu=m;if(!same)draw()}
  if(m.type==='settings'){big=!!m.calendarOn;B.classList.toggle('own',m.background==='own');draw();gear()}}};
 const place=()=>{fit();gear()};addEventListener('resize',place);document.fonts.ready.then(place);
