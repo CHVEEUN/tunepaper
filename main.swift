@@ -82,7 +82,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     var fetching = ""
     var lookKey = "", lookID = 0, waiting: Set<ObjectIdentifier> = [], nextShow: [String: Any]?, shownAt = Date.distantPast
 
-    var calendarOn: Bool { !defaults.bool(forKey: "calendarOff") }
+    /// Follows the window itself, not the saved setting, so the centre view never makes room for a calendar that is not there.
+    var calendarOn: Bool { calWindow != nil }
     var settings: [String: Any] {
         ["type": "settings", "background": background, "calendarOn": calendarOn, "cardMax": places?.cards.height ?? 760, "cards": cards.filter { !hiddenCards.contains($0) },
          "calMode": defaults.string(forKey: "calMode") ?? "month", "firstWeekday": Calendar.current.firstWeekday]
@@ -296,7 +297,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         calWindow?.orderOut(nil)
         calWindow = nil; calWeb = nil; range = nil
         push(["type": "picked", "day": 0, "events": []])
-        if calendarOn, let p = places { (calWindow, calWeb) = makePanel("calendar", p.calendar) }
+        if !defaults.bool(forKey: "calendarOff"), let p = places { (calWindow, calWeb) = makePanel("calendar", p.calendar) }
         push(settings)
     }
     func showCalendar(_ on: Bool) { defaults.set(!on, forKey: "calendarOff"); placeCalendar() }

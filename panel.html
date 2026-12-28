@@ -3,7 +3,7 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:">
 <style>
 /* Look.script sets --ink, --d and the fill of the cards: 0% for white text, 100% for dark text. */
-:root{--ink:#fff;--d:0%;--dim:color-mix(in srgb,var(--ink) 88%,transparent);--line:color-mix(in srgb,var(--ink) 22%,transparent);--soft:color-mix(in srgb,var(--ink) 12%,transparent);--now:color-mix(in srgb,#8f3a0c var(--d),#ffb38a);--ok:color-mix(in srgb,#1a7f43 var(--d),#5fd38a);--bad:color-mix(in srgb,#b3261e var(--d),#ff8a80);--run:color-mix(in srgb,#8a5a00 var(--d),#ffd166);--onink:color-mix(in srgb,#fff var(--d),#0e131b);--edge:color-mix(in srgb,rgba(255,255,255,.2) var(--d),rgba(255,255,255,.16));--max:760px}
+:root{--ink:#fff;--d:0%;--dim:color-mix(in srgb,var(--ink) 88%,transparent);--line:color-mix(in srgb,var(--ink) 22%,transparent);--soft:color-mix(in srgb,var(--ink) 12%,transparent);--now:color-mix(in srgb,#8f3a0c var(--d),#ffb38a);--ok:color-mix(in srgb,#1a7f43 var(--d),#5fd38a);--bad:color-mix(in srgb,#b3261e var(--d),#ff8a80);--run:color-mix(in srgb,#8a5a00 var(--d),#ffd166);--onink:color-mix(in srgb,#fff var(--d),#0e131b);--edge:color-mix(in srgb,rgba(255,255,255,.8) var(--d),rgba(255,255,255,.16));--glow:color-mix(in srgb,rgba(255,255,255,.45) var(--d),transparent);--sheen:color-mix(in srgb,transparent var(--d),rgba(255,255,255,.08));--max:760px}
 *{box-sizing:border-box}
 html,body{margin:0;background:transparent;overflow:hidden}
 body{color:var(--ink);font:14px/1.45 "Apple SD Gothic Neo",-apple-system,sans-serif;font-weight:500;-webkit-user-select:none;user-select:none;cursor:default;word-break:keep-all;overflow-wrap:anywhere}
@@ -11,7 +11,7 @@ button,input{font:inherit;color:inherit;background:none;border:0;padding:0}
 button{border-radius:8px}button:hover{background:var(--soft)}
 :focus-visible{outline:2px solid var(--now);outline-offset:1px}
 main{display:flex;flex-direction:column;gap:14px}
-section{border-radius:28px;background:rgba(14,19,27,.42);border:1px solid var(--edge);padding:16px 20px;display:flex;flex-direction:column;box-shadow:inset 0 1px 12px rgba(255,255,255,.08)}
+section{border-radius:28px;background:rgba(14,19,27,.42);border:1px solid var(--edge);padding:16px 20px;display:flex;flex-direction:column;box-shadow:inset 0 1px 12px var(--sheen),inset 0 0 16px var(--glow)}
 h2{margin:0 0 6px;min-height:24px;font-size:13px;font-weight:600;color:var(--dim);display:flex;justify-content:space-between;align-items:center;gap:8px;white-space:nowrap}
 h2 button{font-weight:500;padding:3px 7px}
 .acts{display:flex;align-items:center;margin-right:-7px;opacity:.5;transition:opacity .15s}
