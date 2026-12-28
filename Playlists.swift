@@ -1,27 +1,33 @@
 import Foundation
 
-/// A saved playlist or album. Only its ID is kept from the link, and every address is built again from it.
+/// A saved playlist, album or artist. Only its ID is kept from the link, and every address is built again from it.
 struct Playlist: Equatable {
     enum Service: String { case spotify, youtube, music }      // music is YouTube Music
-    var service: Service, album = false, code: String, name = ""
+    enum Kind: String { case playlist, album, artist }      // on YouTube an artist is a channel, by ID or @handle
+    var service: Service, kind = Kind.playlist, code: String, name = ""
 
-    var id: String { "\(service.rawValue):\(album ? "album" : "playlist"):\(code)" }
-    var uri: String { "spotify:\(album ? "album" : "playlist"):\(code)" }
+    var id: String { "\(service.rawValue):\(kind.rawValue):\(code)" }
+    var uri: String { "spotify:\(kind.rawValue):\(code)" }
+    /// YouTube has no address that starts an artist's songs, so this only opens the page.
+    var page: Bool { service != .spotify && kind == .artist }
     /// Opens it: in the Spotify app, or in the browser at the first song.
-    var url: URL { URL(string: service == .spotify ? uri : "https://\(service == .music ? "music" : "www").youtube.com/watch?list=\(code)")! }
-    /// The services' public name lookup. It needs no sign-in.
-    var lookup: URL {
-        URL(string: service == .spotify ? "https://open.spotify.com/oembed?url=https://open.spotify.com/\(album ? "album" : "playlist")/\(code)"
-                                        : "https://www.youtube.com/oembed?format=json&url=https://www.youtube.com/playlist?list%3D\(code)")!
+    var url: URL {
+        let path = !page ? "watch?list=\(code)" : code.hasPrefix("@") ? code : "channel/\(code)"
+        return URL(string: service == .spotify ? uri : "https://\(service == .music ? "music" : "www").youtube.com/\(path)")!
     }
-    var json: [String: Any] { ["id": id, "service": service.rawValue, "name": name] }
+    /// The services' public name lookup. It needs no sign-in. YouTube has none for channels.
+    var lookup: URL? {
+        page ? nil : URL(string: service == .spotify ? "https://open.spotify.com/oembed?url=https://open.spotify.com/\(kind.rawValue)/\(code)"
+                                        : "https://www.youtube.com/oembed?format=json&url=https://www.youtube.com/playlist?list%3D\(code)")
+    }
+    var json: [String: Any] { ["id": id, "service": service.rawValue, "name": name, "page": page] }
 
-    init(service: Service, album: Bool = false, code: String, name: String = "") { self.service = service; self.album = album; self.code = code; self.name = name }
+    init(service: Service, kind: Kind = .playlist, code: String, name: String = "") { self.service = service; self.kind = kind; self.code = code; self.name = name }
     init?(json: [String: Any]) {
         guard let id = json["id"] as? String, let name = json["name"] as? String else { return nil }
         let p = id.components(separatedBy: ":")
-        guard p.count == 3, let s = Service(rawValue: p[0]), p[1] == "playlist" || p[1] == "album" && s == .spotify, Self.valid(p[2], s) else { return nil }
-        self.init(service: s, album: p[1] == "album", code: p[2], name: Self.clean(name))
+        guard p.count == 3, let s = Service(rawValue: p[0]), let k = Kind(rawValue: p[1]), Self.valid(p[2], s, k) else { return nil }
+        self.init(service: s, kind: k, code: p[2], name: Self.clean(name))
     }
     init?(link: String) {
         let text = link.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -42,14 +48,24 @@ struct Playlist: Equatable {
             case "youtube.com", "www.youtube.com", "m.youtube.com": service = .youtube
             default: return nil
             }
-            if service != .spotify { kind = "playlist"; code = c.queryItems?.first { $0.name == "list" }?.value ?? "" }
+            if service != .spotify {
+                let p = c.path.split(separator: "/").map(String.init)
+                if p.first == "channel", p.count > 1 { (kind, code) = ("artist", p[1]) }
+                else if let h = p.first, h.hasPrefix("@") { (kind, code) = ("artist", h) }
+                else { kind = "playlist"; code = c.queryItems?.first { $0.name == "list" }?.value ?? "" }
+            }
         }
-        guard kind == "playlist" || kind == "album", Self.valid(code, service) else { return nil }
-        self.init(service: service, album: kind == "album", code: code)
+        guard let k = Kind(rawValue: kind), Self.valid(code, service, k) else { return nil }
+        self.init(service: service, kind: k, code: code)
     }
-    private static func valid(_ s: String, _ service: Service) -> Bool {
-        let letters = s.utf8.allSatisfy { (48...57).contains($0) || (65...90).contains($0) || (97...122).contains($0) || service != .spotify && ($0 == 45 || $0 == 95) }
-        return letters && (service == .spotify ? s.utf8.count == 22 : (2...100).contains(s.utf8.count))
+    private static func valid(_ s: String, _ service: Service, _ kind: Kind) -> Bool {
+        func plain(_ s: Substring, _ also: String = "") -> Bool { s.utf8.allSatisfy { (48...57).contains($0) || (65...90).contains($0) || (97...122).contains($0) || also.utf8.contains($0) } }
+        if service == .spotify { return s.utf8.count == 22 && plain(s[...]) }
+        switch kind {
+        case .playlist: return (2...100).contains(s.utf8.count) && plain(s[...], "-_")
+        case .album: return false
+        case .artist: return s.hasPrefix("@") ? (4...31).contains(s.utf8.count) && plain(s.dropFirst(), "-_.") : s.hasPrefix("UC") && s.utf8.count == 24 && plain(s[...], "-_")
+        }
     }
     static func clean(_ s: String) -> String { String(s.components(separatedBy: .controlCharacters).joined(separator: " ").trimmingCharacters(in: .whitespaces).prefix(100)) }
 }
@@ -81,11 +97,13 @@ final class Playlists {
     func add(_ link: String, done: @escaping (_ added: String?, _ error: String?) -> Void) {
         guard let p = Playlist(link: link) else { return done(nil, "listBadLink") }
         if items.contains(where: { $0.id == p.id }) { return done(nil, "listTwice") }
-        fetch(p.lookup) { [weak self] d in
+        let ask = p.lookup.map { url in { self.fetch(url, $0) } } ?? { $0(nil) }
+        ask { [weak self] d in
             guard let self, !self.items.contains(where: { $0.id == p.id }) else { return done(nil, nil) }
             let title = d.flatMap { (try? JSONSerialization.jsonObject(with: $0)) as? [String: Any] }?["title"] as? String
             var q = p; q.name = Playlist.clean(title ?? "")
-            if q.name.isEmpty { q.name = S(p.album ? "listAlbum" : "listOne") }
+            if q.name.isEmpty, p.code.hasPrefix("@") { q.name = String(p.code.dropFirst()) }
+            if q.name.isEmpty { q.name = S(["playlist": "listOne", "album": "listAlbum", "artist": "listArtist"][p.kind.rawValue]!) }
             self.items.append(q); self.save(); done(q.id, nil)
         }
     }

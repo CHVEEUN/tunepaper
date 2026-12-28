@@ -349,7 +349,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         v.step = { [weak self] in if let self { self.volume.step($0, self.volumeTarget) } }
         v.value = { [weak self] in self?.volume.level.map { Int($0.rounded()) } }
         volume.onChange = { [weak self, weak v] s in
-            var m: [String: Any] = ["type": "volume", "held": s.held, "dy": s.dy, "note": s.target == .mac ? S("macVolume") : ""]
+            var m: [String: Any] = ["type": "volume", "held": s.held, "turn": s.turn, "note": s.target == .mac ? S("macVolume") : ""]
             if let l = s.level { m["level"] = l }
             if s.failed { m["note"] = S(s.target == .mac ? "volumeFixed" : "volumeFailed") }
             self?.toStage(m)

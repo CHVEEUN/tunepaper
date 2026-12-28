@@ -8,11 +8,11 @@ struct VolumePort { var read: () -> Int?, write: (Int) -> Void }
 /// The record behind the cover works as a volume knob. It changes Spotify's own volume, or the Mac's volume for other apps.
 final class VolumeControl {
     enum Target { case spotify, mac }
-    struct State { var target: Target, held: Bool, level: Int?, failed: Bool, dy: Double }
+    struct State { var target: Target, held: Bool, level: Int?, failed: Bool, turn: Double }      // turn: how far the edge of the record has moved up, in points
     var onChange: ((State) -> Void)?
     private let ports: [Target: VolumePort], queue = DispatchQueue(label: "volume")
     private(set) var target = Target.mac, level: Double?
-    private var held = false, failed = false, reading = false, turn = 0, moved = 0.0, dy = 0.0, usedAt = Date.distantPast
+    private var held = false, failed = false, reading = false, session = 0, moved = 0.0, start = 0.0, past = 0.0, usedAt = Date.distantPast
     private var next: [Target: Int] = [:], busy = false, written: [Target: Int] = [:]
     static let pointsPerStep = 2.0      // dragging by 200 points covers the whole range
 
@@ -20,38 +20,39 @@ final class VolumeControl {
 
     /// Reads the current volume first, so it never jumps. Movement until the answer arrives is added afterwards.
     func begin(_ t: Target, held h: Bool = true) {
-        turn += 1; target = t; held = h; failed = false; moved = 0; dy = 0; level = nil; reading = true
-        let now = turn
+        session += 1; target = t; held = h; failed = false; moved = 0; past = 0; level = nil; reading = true
+        let now = session
         // A value still on its way is newer than what a read would return.
         if busy || next[t] != nil, let v = written[t] { return ready(v) }
         guard let port = ports[t] else { return ready(nil) }
         queue.async { [weak self] in
             let v = port.read()
-            DispatchQueue.main.async { if let self, self.turn == now { self.ready(v) } }
+            DispatchQueue.main.async { if let self, self.session == now { self.ready(v) } }
         }
     }
     private func ready(_ v: Int?) {
         reading = false; usedAt = Date()
         guard var v else { failed = true; return report() }
         if written[target] == v + 1 { v += 1 }      // Spotify can report one less than what was set
-        level = Double(min(max(v, 0), 100))
+        level = Double(min(max(v, 0), 100)); start = level!
         change(moved)
     }
     /// Up is positive.
-    func drag(_ points: Double) { dy += points; change(points / Self.pointsPerStep) }
+    func drag(_ points: Double) { change(points / Self.pointsPerStep) }
     /// For the keyboard and VoiceOver.
     func step(_ by: Double, _ t: Target) {
         if t != target || held || !(reading || level != nil && Date().timeIntervalSince(usedAt) < 2) { begin(t, held: false) }
-        dy = 0; change(by)
+        change(by)
     }
     func end() {
         guard held else { return }
-        held = false; dy = 0; report()
+        held = false; report()
     }
     private func change(_ by: Double) {
         usedAt = Date()
         guard let old = level else { moved += by; return }
         let new = min(max(old + by, 0), 100); level = new
+        if old + by != new { past += old + by - new } else { past *= 0.8 }
         if Int(new.rounded()) != Int(old.rounded()) { next[target] = Int(new.rounded()); flush() }
         report()
     }
@@ -64,9 +65,11 @@ final class VolumeControl {
             DispatchQueue.main.async { self?.busy = false; self?.flush() }
         }
     }
+    /// Follows the volume, so the record stops at 0 and 100 and only gives a little when pulled further.
+    private var turn: Double { level.map { ($0 - start + 5 * tanh(past / 25)) * Self.pointsPerStep } ?? 0 }
     private func report() {
         if reading { return }
-        onChange?(State(target: target, held: held, level: level.map { Int($0.rounded()) }, failed: failed, dy: level == nil ? 0 : dy))
+        onChange?(State(target: target, held: held, level: level.map { Int($0.rounded()) }, failed: failed, turn: turn))
     }
 }
 

@@ -14,7 +14,7 @@ There is also a [Windows version](windows/README.md).
 
 - **Music:** shows and controls the Spotify app on this Mac. When Spotify isn't playing, it shows other apps that report to macOS Now Playing, such as YouTube or YouTube Music in a browser. Ordinary videos appear too.
 - **Volume:** drag the record beside the cover up or down. It changes Spotify's own volume, or the Mac's volume for other apps.
-- **Playlists:** paste links to Spotify or YouTube playlists, then pick one with the list button in the player. Spotify plays it in its app; YouTube opens in your browser, where you may have to press play.
+- **Playlists:** paste links to Spotify or YouTube playlists, albums or artists, then pick one with the list button in the player. Spotify plays it in its app; YouTube opens in your browser, where you may have to press play. YouTube artists and channels only open their page.
 - **Events:** shows every account in the Calendar app, read only. "Expand" opens a month or week view.
 - **To-dos:** a short list you can add to and check off.
 - **Pull requests:** shows review requests and pull requests you opened, and refreshes every five minutes. Click one to open it in your browser.
