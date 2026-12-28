@@ -27,6 +27,20 @@
 
 ## 설치
 
+### Homebrew로 설치
+
+```bash
+brew install CHVEEUN/tap/tunepaper
+```
+
+Homebrew가 이 Mac에서 앱을 빌드합니다. Command Line Tools가 오래됐다고 나오면 시스템 설정 > 일반 > 소프트웨어 업데이트에서 먼저 업데이트하세요.
+
+- **열기:** `tunepaper` 실행
+- **업데이트:** 메뉴에서 앱을 종료하고 `brew update`와 `brew upgrade tunepaper`를 실행한 뒤 다시 열기
+- **제거:** 메뉴에서 앱을 종료하고 `brew uninstall tunepaper` 실행
+
+### 소스로 설치
+
 소스를 내려받아 그 폴더에서 터미널을 열고 실행합니다.
 
 ```bash
@@ -61,7 +75,7 @@ bash build.sh
 
 로그인 시 자동 실행을 켰다면 끄고, 메뉴에서 앱을 종료한 뒤 다음을 지웁니다.
 
-- `~/Applications/Tunepaper.app`
+- `~/Applications/Tunepaper.app` (Homebrew로 설치했다면 `brew uninstall tunepaper` 실행)
 - `~/Library/Application Support/Tunepaper` (할 일이 들어 있습니다)
 
 설정까지 지우려면 `defaults delete local.tunepaper`를 실행합니다.

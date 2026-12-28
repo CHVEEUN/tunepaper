@@ -27,6 +27,20 @@ To change the background, position, cards, calendars and open at login, use the 
 
 ## Install
 
+### With Homebrew
+
+```bash
+brew install CHVEEUN/tap/tunepaper
+```
+
+Homebrew builds the app on your Mac. If it says your Command Line Tools are too outdated, update them in System Settings > General > Software Update first.
+
+- **Open:** run `tunepaper`
+- **Update:** quit the app from its menu, run `brew update` and `brew upgrade tunepaper`, then open it again
+- **Remove:** quit the app from its menu, then run `brew uninstall tunepaper`
+
+### From source
+
 Download the source, open Terminal in its folder and run:
 
 ```bash
@@ -61,7 +75,7 @@ Apple has no public API for reading what other apps are playing, so Tunepaper us
 
 Turn off open at login if you use it, and quit from the menu. Then delete:
 
-- `~/Applications/Tunepaper.app`
+- `~/Applications/Tunepaper.app`, or run `brew uninstall tunepaper` if you used Homebrew
 - `~/Library/Application Support/Tunepaper`, which holds your to-dos
 
 To remove the settings as well, run `defaults delete local.tunepaper`.
