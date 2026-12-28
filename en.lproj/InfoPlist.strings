@@ -1,0 +1,3 @@
+"CFBundleDisplayName" = "Tunepaper";
+"NSCalendarsFullAccessUsageDescription" = "Tunepaper reads your calendars to show events on the desktop.";
+"NSAppleEventsUsageDescription" = "Tunepaper shows and controls what is playing in Spotify. In a browser, it reads only the address and title of YouTube tabs to show a sharper cover.";

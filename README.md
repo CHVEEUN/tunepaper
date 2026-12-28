@@ -1,0 +1,76 @@
+# Tunepaper
+
+[한국어](README.ko.md)
+
+A Mac desktop that shows what's playing, today's events, your to-dos and your GitHub pull requests, over a blurred version of the album cover.
+
+![Tunepaper with example data](docs/desktop.jpg)
+
+![The month view with example data](docs/calendar.jpg)
+
+## Features
+
+- **Music:** shows and controls the Spotify app on this Mac. When Spotify isn't playing, it shows other apps that report to macOS Now Playing, such as YouTube or YouTube Music in a browser. Ordinary videos appear too.
+- **Events:** shows every account in the Calendar app, read only. "Expand" opens a month or week view.
+- **To-dos:** a short list you can add to and check off.
+- **Pull requests:** shows review requests and pull requests you opened, and refreshes every five minutes. Click one to open it in your browser.
+- **Background:** uses the album cover, colours that follow the time of day, or your own wallpaper. The app adjusts its colours so the text stays readable.
+- **Languages:** Korean when your Mac is set to Korean, English otherwise. Restart the app after changing the language.
+
+To change the background, position, cards, calendars and open at login, use the gear next to the time or the sun icon in the menu bar.
+
+## Requirements
+
+- macOS 14 or later
+- Xcode command line tools (`xcode-select --install`)
+- For the pull requests card: [GitHub CLI](https://cli.github.com), signed in with `gh auth login`
+
+## Install
+
+Download the source, open Terminal in its folder and run:
+
+```bash
+bash build.sh
+```
+
+This builds the app on your Mac, puts it in `~/Applications/Tunepaper.app` and opens it.
+
+## Permissions
+
+macOS asks for these when they are first needed. It may ask again after you rebuild the app.
+
+- **Calendars:** to show your events. The app never changes them.
+- **Control of Spotify:** to read the current song and to play, pause and skip.
+- **Control of your browser:** only when YouTube is playing with a small cover. The app looks for the matching YouTube tab so it can show a sharper one. If you refuse, the small cover stays. Works in Chrome, Safari, Edge, Brave, Arc and Vivaldi.
+
+## Privacy
+
+There is no account, analytics or server for this app. It connects only to:
+
+- `i.scdn.co`, for Spotify album covers
+- `i.ytimg.com`, for YouTube thumbnails
+- GitHub, through `gh`, for your pull requests. The app never reads or stores your GitHub token.
+
+From browser tabs, it takes only the address and title of YouTube videos and stores neither. To-dos are kept in `~/Library/Application Support/Tunepaper/todos.json`. Settings and a small copy of the last cover are kept in the app's preferences on this Mac.
+
+## Known limits
+
+Apple has no public API for reading what other apps are playing, so Tunepaper uses [mediaremote-adapter](https://github.com/ungive/mediaremote-adapter), which relies on a private framework. A macOS update may break this. Spotify doesn't depend on it.
+
+## Uninstall
+
+Turn off open at login if you use it, and quit from the menu. Then delete:
+
+- `~/Applications/Tunepaper.app`
+- `~/Library/Application Support/Tunepaper`, which holds your to-dos
+
+To remove the settings as well, run `defaults delete local.tunepaper`.
+
+## Licence
+
+Tunepaper is available under the [MIT licence](LICENSE). It includes:
+
+- [mediaremote-adapter](https://github.com/ungive/mediaremote-adapter) v0.9.1 (commit `ca788dc4375c50433e64c7891a8002eda2018a3d`), [BSD 3-Clause](vendor/mediaremote-adapter/LICENSE)
+- [Ballet](https://github.com/Omnibus-Type/Ballet) font, copyright 2020 The Ballet Project Authors, [SIL Open Font License 1.1](fonts/OFL.txt)
+
+Tunepaper is not affiliated with Spotify, YouTube, GitHub or Apple.

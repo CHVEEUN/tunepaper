@@ -1,0 +1,76 @@
+# Tunepaper
+
+[English](README.md)
+
+지금 듣는 음악, 오늘 일정, 할 일, GitHub PR을 흐린 앨범 커버 위에 보여 주는 Mac 바탕화면입니다.
+
+![예시 데이터로 만든 Tunepaper 화면](docs/desktop.jpg)
+
+![예시 데이터로 만든 월간 달력](docs/calendar.jpg)
+
+## 기능
+
+- **음악:** 이 Mac의 Spotify 앱을 보여 주고 제어합니다. Spotify가 재생 중이 아니면 브라우저의 유튜브나 유튜브 뮤직처럼 macOS "지금 재생 중"에 나오는 앱을 보여 줍니다. 일반 영상도 나옵니다.
+- **일정:** 캘린더 앱에 등록된 모든 계정의 일정을 보여 줍니다. 읽기만 합니다. "크게 보기"를 누르면 월간·주간 달력이 열립니다.
+- **할 일:** 바탕화면에서 바로 적고 체크합니다.
+- **GitHub PR:** 리뷰 요청과 내가 연 PR을 5분마다 새로 읽습니다. 누르면 브라우저에서 열립니다.
+- **배경:** 앨범 커버, 시간대에 따라 바뀌는 색, 지금 쓰는 배경화면 중에서 고릅니다. 글자가 잘 읽히도록 색을 자동으로 맞춥니다.
+- **언어:** Mac이 한국어면 한국어, 그 밖에는 영어입니다. 언어를 바꾼 뒤에는 앱을 다시 실행하세요.
+
+배경, 위치, 카드, 캘린더, 로그인 시 자동 실행은 시각 옆 톱니바퀴나 메뉴 막대의 해 아이콘에서 바꿉니다.
+
+## 필요한 것
+
+- macOS 14 이상
+- Xcode 명령어 도구 (`xcode-select --install`)
+- GitHub PR 카드를 쓰려면 [GitHub CLI](https://cli.github.com)를 설치하고 `gh auth login`으로 로그인
+
+## 설치
+
+소스를 내려받아 그 폴더에서 터미널을 열고 실행합니다.
+
+```bash
+bash build.sh
+```
+
+이 Mac에서 앱을 빌드해 `~/Applications/Tunepaper.app`에 넣고 실행합니다.
+
+## 권한
+
+처음 필요할 때 macOS가 묻습니다. 앱을 다시 빌드하면 또 물을 수 있습니다.
+
+- **캘린더:** 일정을 보여 줄 때 씁니다. 일정을 바꾸지 않습니다.
+- **Spotify 제어:** 재생 중인 곡을 읽고 재생, 일시정지, 곡 넘기기를 할 때 씁니다.
+- **브라우저 제어:** 유튜브 커버가 작을 때만 씁니다. 재생 중인 유튜브 탭을 찾아 선명한 커버를 보여 줍니다. 거부하면 작은 커버가 그대로 나옵니다. Chrome, Safari, Edge, Brave, Arc, Vivaldi에서 됩니다.
+
+## 개인 정보
+
+이 앱에는 계정, 사용 분석, 서버가 없습니다. 접속하는 곳은 다음뿐입니다.
+
+- `i.scdn.co`: Spotify 앨범 커버
+- `i.ytimg.com`: 유튜브 썸네일
+- GitHub: `gh`를 통해 PR을 읽습니다. 앱은 GitHub 토큰을 읽거나 저장하지 않습니다.
+
+브라우저 탭에서는 유튜브 영상의 주소와 제목만 가져오고 저장하지 않습니다. 할 일은 `~/Library/Application Support/Tunepaper/todos.json`에, 설정과 마지막 커버의 작은 사본은 이 Mac의 앱 환경설정에 저장합니다.
+
+## 알려진 한계
+
+다른 앱의 재생 정보를 읽는 Apple 공식 방법이 없어서 [mediaremote-adapter](https://github.com/ungive/mediaremote-adapter)로 비공개 프레임워크를 씁니다. macOS 업데이트로 멈출 수 있습니다. Spotify 연동은 영향을 받지 않습니다.
+
+## 제거
+
+로그인 시 자동 실행을 켰다면 끄고, 메뉴에서 앱을 종료한 뒤 다음을 지웁니다.
+
+- `~/Applications/Tunepaper.app`
+- `~/Library/Application Support/Tunepaper` (할 일이 들어 있습니다)
+
+설정까지 지우려면 `defaults delete local.tunepaper`를 실행합니다.
+
+## 라이선스
+
+Tunepaper는 [MIT 라이선스](LICENSE)로 공개합니다. 다음을 포함합니다.
+
+- [mediaremote-adapter](https://github.com/ungive/mediaremote-adapter) v0.9.1 (커밋 `ca788dc4375c50433e64c7891a8002eda2018a3d`), [BSD 3-Clause](vendor/mediaremote-adapter/LICENSE)
+- [Ballet](https://github.com/Omnibus-Type/Ballet) 폰트, Copyright 2020 The Ballet Project Authors, [SIL Open Font License 1.1](fonts/OFL.txt)
+
+Tunepaper는 Spotify, YouTube, GitHub, Apple과 관련이 없습니다.

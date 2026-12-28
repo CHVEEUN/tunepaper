@@ -1,0 +1,3 @@
+"CFBundleDisplayName" = "Tunepaper";
+"NSCalendarsFullAccessUsageDescription" = "바탕화면에 일정을 표시하기 위해 캘린더를 읽습니다.";
+"NSAppleEventsUsageDescription" = "Spotify에서는 재생 중인 곡을 표시하고 제어합니다. 브라우저에서는 선명한 커버를 보여 주기 위해 유튜브 탭의 주소와 제목만 읽습니다.";

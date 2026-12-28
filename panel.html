@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Today</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:">
+<style>
+/* The look message sets --ink and --fill to suit the background. */
+:root{--rgb:255,255,255;--ink:rgb(var(--rgb));--dim:rgba(var(--rgb),.88);--line:rgba(var(--rgb),.22);--soft:rgba(var(--rgb),.12);--now:#ffb38a;--ok:#5fd38a;--bad:#ff8a80;--run:#ffd166;--onink:#0e131b;--fill:rgba(14,19,27,.42);--edge:rgba(255,255,255,.16);--max:760px}
+.dark{--rgb:20,22,26;--now:#8f3a0c;--ok:#1a7f43;--bad:#b3261e;--run:#8a5a00;--edge:rgba(255,255,255,.2);--onink:#fff}
+*{box-sizing:border-box}
+html,body{margin:0;background:transparent;overflow:hidden}
+body{color:var(--ink);font:14px/1.45 "Apple SD Gothic Neo",-apple-system,sans-serif;font-weight:500;-webkit-user-select:none;user-select:none;cursor:default;word-break:keep-all;overflow-wrap:anywhere}
+button,input{font:inherit;color:inherit;background:none;border:0;padding:0}
+button{border-radius:8px}button:hover{background:var(--soft)}
+:focus-visible{outline:2px solid var(--now);outline-offset:1px}
+main{display:flex;flex-direction:column;gap:14px}
+section{border-radius:28px;background:var(--fill);border:1px solid var(--edge);padding:16px 20px;display:flex;flex-direction:column;box-shadow:inset 0 1px 12px rgba(255,255,255,.08)}
+h2{margin:0 0 6px;min-height:24px;font-size:13px;font-weight:600;color:var(--dim);display:flex;justify-content:space-between;align-items:center;gap:8px;white-space:nowrap}
+h2 button{font-weight:500;padding:3px 7px}
+.acts{display:flex;align-items:center;margin-right:-7px;opacity:.5;transition:opacity .15s}
+.over .acts,.acts:focus-within,.acts:has([aria-pressed=true]){opacity:1}
+#big[aria-pressed=true]{background:var(--now);color:var(--onink)}
+.msg{color:var(--dim)}
+.act{margin-top:8px;padding:6px 12px;border:1px solid var(--line)}
+/* share() sets the card heights */
+[hidden]{display:none!important}
+.scroll{overflow-y:auto;min-height:0;flex:1;margin:0 -12px;padding:0 12px;scrollbar-width:thin;scrollbar-color:var(--line) transparent}
+.ev{display:grid;grid-template-columns:3px minmax(0,1fr) auto;gap:10px;padding:4px 0}
+.ev time{color:var(--dim);font-size:12px;line-height:20px;font-variant-numeric:tabular-nums}
+.ev i{border-radius:2px;background:var(--c)}
+.ev small{display:block;color:var(--dim);font-size:12px}
+.ev.past{opacity:.6}.ev.on time{color:var(--ink);font-weight:700}
+.day{margin:12px 0 2px;color:var(--dim);font-size:13px}
+.now{display:flex;align-items:center;gap:8px;color:var(--ink);font-size:12px;font-variant-numeric:tabular-nums}
+.now::after{content:"";flex:1;height:1px;background:var(--now);opacity:.7}
+ul{list-style:none;margin:0;padding:0}
+li{display:flex;align-items:flex-start;gap:10px;padding:5px 0}
+.chk{width:20px;height:20px;flex:none;border:1.5px solid var(--dim);border-radius:6px;display:grid;place-items:center}
+.done .chk{background:var(--ink);border-color:var(--ink)}
+.chk svg{width:12px;height:12px;fill:none;stroke:var(--onink);stroke-width:2.5;visibility:hidden}.done .chk svg{visibility:visible}
+.txt{flex:1;min-width:0}.done .txt{color:var(--dim);text-decoration:line-through}
+li input{flex:1;min-width:0;border-bottom:1px solid var(--dim);outline:0}
+.del{color:var(--dim);width:22px;height:20px;opacity:0;flex:none}li:hover .del,.del:focus-visible{opacity:1}
+.pr{display:grid;grid-template-columns:8px minmax(0,1fr);gap:0 10px;width:100%;text-align:left;padding:4px 6px 4px 2px;font-weight:500}
+.pr i{width:8px;height:8px;border-radius:4px;margin-top:6px;border:1.5px solid var(--dim)}
+.pr .ciOK{background:var(--ok);border-color:var(--ok)}.pr .ciFail{background:var(--bad);border-color:var(--bad)}.pr .ciRun{background:linear-gradient(90deg,var(--run) 50%,transparent 50%);border-color:var(--run)}
+.pr span,.pr small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.pr small{grid-column:2;font-size:12px;color:var(--dim);line-height:1.3}
+.sub{margin:8px 0 2px;color:var(--dim);font-size:13px}.sub:first-child{margin-top:0}
+.acts svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;display:block}
+form{flex:none;margin:8px -6px 0}
+#new{width:100%;padding:8px 12px;border-radius:17px;background:var(--soft);-webkit-user-select:text;user-select:text}
+#new::placeholder{color:var(--dim)}
+</style></head><body><main>
+<section id="cal"><h2><span id="ctitle"></span><span class="acts"><button id="totoday" data-s="today" hidden></button><button id="big" data-s="expand"></button><button id="opencal" data-s="openCalendar"></button></span></h2><div class="scroll" id="events"></div></section>
+<section id="todo"><h2><span id="tcount"></span><button id="clear" data-s="clearDone" hidden></button></h2>
+<div class="scroll"><ul id="list"></ul></div>
+<form id="add"><input id="new" autocomplete="off" maxlength="300"></form></section>
+<section id="gh" hidden><h2><span id="gtitle"></span><span class="acts"><button id="gref"></button><button id="gopen" data-s="openGitHub"></button></span></h2><div class="scroll" id="prs"></div></section>
+</main>
+<script>
+const $=id=>document.getElementById(id), host=window.webkit?.messageHandlers?.deck;
+const send=(cmd,x={})=>host?.postMessage({cmd,...x});
+const el=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e};
+const icon=d=>{const s=document.createElementNS('http://www.w3.org/2000/svg','svg');s.setAttribute('viewBox','0 0 24 24');const p=document.createElementNS(s.namespaceURI,'path');p.setAttribute('d',d);s.append(p);return s};
+const btn=(label,d,fn)=>{const b=el('button');b.ariaLabel=b.title=label;b.append(icon(d));b.onclick=fn;return b};
+for(const n of document.querySelectorAll('[data-s]'))n.textContent=S[n.dataset.s];
+$('new').placeholder=$('new').ariaLabel=S.addTodo;
+const hm=t=>new Date(t).toLocaleTimeString(S.locale,{hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+const dayStart=t=>new Date(t).setHours(0,0,0,0);
+const DAY={month:S.lang==='ko'?'long':'short',day:'numeric',weekday:'short'};
+let lastMin='';
+function tick(){const m=hm(Date.now());if(m!==lastMin){lastMin=m;drawCal()}}
+
+/* Calendar */
+let cal={state:'loading',events:[]},picked=null;               // picked: the day chosen in the calendar, {day,events}
+function drawCal(){paintCal();share()}
+function paintCal(){
+ const box=$('events');$('ctitle').textContent=picked?new Date(picked.day).toLocaleDateString(S.locale,DAY):S.events;
+ $('totoday').hidden=!picked;$('opencal').hidden=!!picked;if(cal.state==='loading')return box.replaceChildren(el('div','msg',S.loading));
+ if(cal.state==='denied'){const b=el('button','act',S.openPrivacy);b.onclick=()=>send('openCalendarPrivacy');return box.replaceChildren(el('div','msg',S.calDenied),b)}
+ if(cal.state==='ask')return box.replaceChildren(el('div','msg',S.calAsk));
+ const now=Date.now(),t0=dayStart(now),base=picked?picked.day:t0,d1=new Date(t0);d1.setDate(d1.getDate()+1);const t1=+d1,out=[];
+ const row=e=>{const multi=!e.allDay&&e.start<t0&&e.end>t0,on=!e.allDay&&e.start<=now&&e.end>now,r=el('div','ev'+(!e.allDay&&e.end<=now?' past':'')+(on?' on':''));
+  if(/^#[0-9a-f]{6}$/i.test(e.color))r.style.setProperty('--c',e.color);
+  const b=el('div','',e.title);const sub=[on?fill(S.until,{t:hm(e.end)}):'',e.location].filter(Boolean).join(', ');if(sub)b.append(el('small','',sub));
+  r.append(el('i'),b,el('time','',e.allDay?S.allDay:multi||e.start<base&&picked?S.ongoing:hm(e.start)));return r};
+ if(picked)return box.replaceChildren(...(picked.events.length?picked.events.map(row):[el('div','msg',S.noEvents)]));
+ const ev=[...cal.events].sort((a,b)=>b.allDay-a.allDay||a.start-b.start),today=ev.filter(e=>e.start<t1&&e.end>t0);
+ if(!today.length)out.push(el('div','msg',S.noEventsToday));
+ let placed=false;const line=el('div','now',hm(now));line.id='nowline';
+ for(const e of today){if(!placed&&!e.allDay&&e.start>now){out.push(line);placed=true}out.push(row(e))}
+ if(!placed&&today.some(e=>!e.allDay))out.push(line);
+ let last=0;for(const e of ev.filter(e=>e.start>=t1).sort((a,b)=>dayStart(a.start)-dayStart(b.start)||b.allDay-a.allDay||a.start-b.start)){
+  const d=dayStart(e.start);if(d!==last){last=d;out.push(el('div','day',d===t1?S.tomorrow:new Date(d).toLocaleDateString(S.locale,DAY)))}out.push(row(e))}
+ const keep=box.scrollTop;box.replaceChildren(...out);box.scrollTop=keep}
+$('totoday').onclick=()=>send('pickToday');
+$('opencal').onclick=()=>send('openCalendar');
+$('big').onclick=()=>send('toggleCalendarView');
+
+/* To-dos */
+let todos=[],sentH=0;
+const save=()=>{send('saveTodos',{todos});drawTodos()};
+const composing=e=>e.isComposing||e.keyCode===229;
+function drawTodos(){const open=todos.filter(t=>!t.done),done=todos.filter(t=>t.done);
+ $('tcount').textContent=open.length?fill(S.todoCount,{n:open.length}):S.todo;$('clear').hidden=!done.length;
+ $('list').replaceChildren(...(todos.length?[...open,...done].map(t=>{const li=el('li',t.done?'done':''),c=btn(t.done?S.undone:S.done,'M4 12l6 6L20 6',()=>{t.done=!t.done;save()});c.className='chk';
+  const x=el('span','txt',t.text);x.title=S.editHint;x.ondblclick=()=>{const i=el('input');i.value=t.text;i.maxLength=300;let ok=true;x.replaceWith(i);i.focus();
+   i.onkeydown=e=>{if(composing(e))return;if(e.key==='Enter')i.blur();if(e.key==='Escape'){ok=false;i.blur()}};i.onblur=()=>{if(ok&&i.value.trim())t.text=i.value.trim();save()}};
+  const d=el('button','del','×');d.ariaLabel=S.delete;d.onclick=()=>{todos=todos.filter(o=>o!==t);save()};li.append(c,x,d);return li}):[]));share()}
+$('new').onkeydown=e=>{if(e.key==='Enter'&&composing(e))e.preventDefault()};
+$('add').onsubmit=e=>{e.preventDefault();const v=$('new').value.trim();if(!v)return;todos.push({id:Date.now()+'-'+todos.length,text:v,done:false});$('new').value='';save()};
+$('clear').onclick=()=>{todos=todos.filter(t=>!t.done);save()};
+
+window.deck={update(m){
+ if(m.type==='settings'){document.documentElement.style.setProperty('--max',m.cardMax+'px');$('big').textContent=m.calendarOn?S.collapse:S.expand;$('big').ariaPressed=!!m.calendarOn;max=m.cardMax;const c=m.cards||[];$('cal').hidden=!c.includes('events');$('todo').hidden=!c.includes('todo');$('gh').hidden=!c.includes('prs');share()}
+ if(m.type==='look'){const l=m.light;document.documentElement.classList.toggle('dark',!l);document.documentElement.style.setProperty('--fill',`rgba(${m.fill},${m.glass})`)}
+ if(m.type==='picked'){picked=m.day?m:null;drawCal()}
+ if(m.type==='calendar'){cal=m;drawCal()}
+ if(m.type==='todos'){todos=m.todos;drawTodos()}
+ if(m.type==='prs'){prs=m;$('gref').disabled=false;drawPRs()}}};
+/* GitHub: read only; clicking opens the browser */
+let prs=null;
+$('gref').ariaLabel=$('gref').title=S.refresh;$('gref').append(icon('M20 11a8 8 0 1 0-.8 4.5M20 4v7h-7'));
+$('gref').onclick=()=>{$('gref').disabled=true;send('refreshPRs')};$('gopen').onclick=()=>send('openPR',{url:'https://github.com/pulls'});
+function drawPRs(){
+ const box=$('prs'),out=[];$('gtitle').textContent=S.prs;
+ if(prs){const s=prs.state;$('gref').hidden=$('gopen').hidden=s==='missing'||s==='login';
+  if(s==='missing'){const b=el('button','act',S.ghInstall);b.onclick=()=>send('getGH');out.push(el('div','msg',S.ghMissing),b)}
+  else if(s==='login')out.push(el('div','msg',S.ghLogin));else if(s==='error')out.push(el('div','msg',S.prError));
+  else{if(prs.stale)out.push(el('div','sub',S.prStale));
+   for(const [name,list,n] of [[S.prReview,prs.review,prs.reviewCount],[S.prMine,prs.mine,prs.mineCount]]){if(!list.length)continue;
+    out.push(el('div','sub',name+' '+n));
+    for(const p of list){const b=el('button','pr'),st=[S[p.ci+'Short'],p.status&&S[p.status]].filter(Boolean);
+     b.append(el('i',p.ci),el('span','',p.title),el('small','',[p.repo+' #'+p.number,...st].join(' · ')));
+     b.title=[p.title,p.full+' #'+p.number,[p.status&&S[p.status],S[p.ci]].filter(Boolean).join(', ')].join('\n');b.ariaLabel=b.title.replaceAll('\n',', ');
+     b.onclick=()=>send('openPR',{url:p.url});out.push(b)}}}}
+ const keep=box.scrollTop;box.replaceChildren(...out);box.scrollTop=keep;share()}
+
+/* Sharing the height: short cards take what they need and long ones split the rest evenly, scrolling inside. */
+let max=760;
+function share(){
+ const c=[...document.querySelectorAll('section:not([hidden])')].map(s=>{const b=s.querySelector('.scroll');return{s,want:s.offsetHeight-b.clientHeight+b.scrollHeight}});
+ for(const x of c){x.s.style.maxHeight='none';const b=x.s.querySelector('.scroll');x.want=x.s.offsetHeight-b.clientHeight+b.scrollHeight}
+ let left=max-14*(c.length-1),n=c.length;
+ for(const x of c.sort((a,b)=>a.want-b.want)){const h=Math.min(x.want,Math.floor(left/n));x.s.style.maxHeight=h+'px';left-=h;n--}}
+
+drawTodos();drawPRs();tick();new ResizeObserver(()=>{const h=Math.ceil(document.querySelector('main').getBoundingClientRect().height);if(h!==sentH)send('size',{h:sentH=h})}).observe(document.querySelector('main'));setInterval(tick,1000);send('ready');
+</script></body></html>
