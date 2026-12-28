@@ -9,8 +9,9 @@ html,body{margin:0;height:100%;overflow:hidden;background:#16202b}
 #cover img{position:absolute;inset:-12%;width:124%;height:124%;object-fit:cover;filter:blur(70px) saturate(1.1)}
 #cover.calm img{filter:blur(70px) saturate(.65) brightness(.72)}
 #cover.on{opacity:1}
+.still>div{transition:none!important}
 @media (prefers-reduced-motion:reduce){#sky,#cover,#shade{transition:none}}
-</style></head><body>
+</style></head><body class="still">
 <div id="sky"></div><div id="cover"></div><div id="shade"></div>
 <script>
 // Sky colours by time: [hour, top, middle, horizon]
@@ -25,15 +26,19 @@ sky();setInterval(sky,60000);
 // Very faint grain keeps the wide gradient from showing bands.
 const noise=(()=>{const c=document.createElement('canvas');c.width=c.height=128;const g=c.getContext('2d'),d=g.createImageData(128,128);
  for(let i=0;i<d.data.length;i+=4){d.data.fill(Math.random()<.5?0:255,i,i+3);d.data[i+3]=Math.random()*5}g.putImageData(d,0,0);return c.toDataURL()})();
-let shown='';
-window.deck={update(m){
+let shown='',first=true;
+// The app shows a new window only after the first picture is ready, so nothing dark flashes by.
+const painted=()=>{if(!first)return;first=false;setTimeout(()=>{document.body.classList.remove('still');window.webkit?.messageHandlers?.deck?.postMessage({cmd:'painted'})},80)};
+window.deck={
+// Displays without text are not darkened.
+plain(on){document.getElementById('shade').style.visibility=on?'hidden':''},
+update(m){
  if(m.type!=='look')return;
  const el=document.getElementById('cover'),sh=document.getElementById('shade');
- // Other displays (window.plain) have no text, so do not darken them.
- sh.style.background=window.plain?'none':`url(${noise}) 0 0/64px,linear-gradient(90deg,${m.stops.map(([x,a])=>`rgba(0,0,0,${a}) ${x*100}%`).join(',')})`;
+ sh.style.background=`url(${noise}) 0 0/64px,linear-gradient(90deg,${m.stops.map(([x,a])=>`rgba(0,0,0,${a}) ${x*100}%`).join(',')})`;
  el.classList.toggle('calm',m.calm);
- if(m.cover===shown)return;shown=m.cover;
- if(!m.cover)return el.classList.remove('on');
- const im=new Image();im.onload=()=>{if(shown===m.cover){el.replaceChildren(im);el.classList.add('on')}};im.src=m.cover}};
+ if(m.cover===shown)return m.cover?0:painted();shown=m.cover;
+ if(!m.cover){el.classList.remove('on');return painted()}
+ const im=new Image();im.onload=()=>{if(shown===m.cover){el.replaceChildren(im);el.classList.add('on');painted()}};im.src=m.cover}};
 window.webkit?.messageHandlers?.deck?.postMessage({cmd:'ready'});
 </script></body></html>

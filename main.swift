@@ -51,7 +51,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     let spotifyID = "com.spotify.client"
     let scriptQueue = DispatchQueue(label: "spotify")
     var statusItem: NSStatusItem!
-    var windows: [NSWindow] = []
+    var backgrounds: [CGDirectDisplayID: (window: NSWindow, web: WKWebView)] = [:]
+    var applied: [Display] = []            // the displays the windows are laid out for
+    var displayTimer: Timer?
+    var baseColor = NSColor(srgbRed: 0.09, green: 0.13, blue: 0.17, alpha: 1)      // behind a page that has not been drawn yet
     var webViews: [WKWebView] = []
     var latest: [String: [String: Any]] = [:]
     var polling = false
@@ -85,11 +88,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
          "calMode": defaults.string(forKey: "calMode") ?? "month", "firstWeekday": Calendar.current.firstWeekday]
     }
 
+    struct Display: Equatable { var id: CGDirectDisplayID, frame, visible: NSRect, scale: CGFloat }
+    var displays: () -> [Display] = {
+        NSScreen.screens.map { s in
+            let id = (s.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value ?? 0
+            return Display(id: id, frame: s.frame, visible: s.visibleFrame, scale: s.backingScaleFactor)
+        }
+    }
+
     /// Default layout. The edge opposite the cards stays free for desktop icons.
     struct Places { var screen, cards, stage, calendar: NSRect }
     var places: Places? {
-        guard let s = NSScreen.screens.first else { return nil }
-        let v = s.visibleFrame, f = s.frame, margin: CGFloat = 32, width: CGFloat = 300, left = side == "left"
+        guard let s = applied.first else { return nil }
+        let v = s.visible, f = s.frame, margin: CGFloat = 32, width: CGFloat = 300, left = side == "left"
         let cards = NSRect(x: left ? v.minX + margin : v.maxX - margin - width, y: v.minY + 20, width: width, height: v.height - 48)
         let half = max(200, min(430, (left ? f.midX - cards.maxX : cards.minX - f.midX) - 24)).rounded(.down)
         let stage = NSRect(x: f.midX - half, y: v.minY + 14, width: half * 2, height: v.height - 42)
@@ -101,8 +112,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     func applicationDidFinishLaunching(_ n: Notification) {
         buildMenus()
         latest["todos"] = ["type": "todos", "todos": loadTodos()]
-        rebuildWindows()
-        NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in self?.rebuildWindows() }
+        layoutWindows()
+        NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in self?.displaysChanged() }
         NotificationCenter.default.addObserver(forName: .EKEventStoreChanged, object: store, queue: .main) { [weak self] _ in self?.refreshCalendar() }
         NotificationCenter.default.addObserver(forName: .NSCalendarDayChanged, object: nil, queue: .main) { [weak self] _ in self?.refreshCalendar() }
         NotificationCenter.default.addObserver(forName: NSLocale.currentLocaleDidChangeNotification, object: nil, queue: .main) { [weak self] _ in self.map { $0.push($0.settings) } }
@@ -128,11 +139,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     }
 
     // MARK: Windows
-    func makeWeb(_ page: String, _ frame: NSRect, plain: Bool = false) -> WKWebView {
+    func makeWeb(_ page: String, _ frame: NSRect) -> WKWebView {
         let cfg = WKWebViewConfiguration()
         cfg.userContentController.add(Relay(self), name: "deck")
         cfg.userContentController.addUserScript(WKUserScript(source: Strings.script(), injectionTime: .atDocumentStart, forMainFrameOnly: true))
-        if plain { cfg.userContentController.addUserScript(WKUserScript(source: "window.plain=true", injectionTime: .atDocumentStart, forMainFrameOnly: true)) }
         let w = ClickWebView(frame: NSRect(origin: .zero, size: frame.size), configuration: cfg)
         w.navigationDelegate = self
         w.setValue(false, forKey: "drawsBackground")
@@ -146,39 +156,91 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
 
     let deskBehavior: NSWindow.CollectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle]
 
-    func rebuildWindows() {
-        for w in webViews { w.configuration.userContentController.removeScriptMessageHandler(forName: "deck") }
-        windows.forEach { $0.orderOut(nil) }
-        calWindow?.orderOut(nil)
-        windows = []; webViews = []; calWindow = nil; calWeb = nil
-        stageWindow = nil; controlsWindow = nil; cardsWindow = nil; gearWindow = nil; stageWeb = nil; cardsWeb = nil
+    /// Makes the windows match the displays and settings. Existing windows are moved, never replaced, so the desktop does not flash.
+    func layoutWindows() {
+        let now = displays()
+        guard !now.isEmpty else { return }      // no display for a moment, such as while closing the lid
+        applied = now
         applyLook()
-        if background != "own" {
-            for (i, s) in NSScreen.screens.enumerated() {
-                let w = NSWindow(contentRect: s.frame, styleMask: .borderless, backing: .buffered, defer: false)
-                w.isReleasedWhenClosed = false
-                w.level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.desktopWindow)))
-                w.collectionBehavior = deskBehavior
-                w.ignoresMouseEvents = true
-                w.hasShadow = false
-                w.backgroundColor = .black
-                w.contentView = makeWeb("background", s.frame, plain: i > 0)
-                w.setFrame(s.frame, display: true)
-                w.orderFront(nil)
-                windows.append(w)
-            }
-        }
-        // Just above the desktop icons and below normal windows. The centre view lets clicks through; the parts you press are small windows one level higher.
+        layoutBackgrounds(now)
         guard let p = places else { return }
+        if stageWindow == nil { makeCards(p) } else { moveCards(p) }
+        push(settings)
+    }
+    /// macOS also reports display changes when nothing we use has changed, and often several in a row.
+    func displaysChanged() {
+        displayTimer?.invalidate()
+        // Cover a new or returning display at once, and wait for the others to settle.
+        if background != "own", displays().contains(where: { backgrounds[$0.id]?.window.isVisible != true }) { return layoutWindows() }
+        displayTimer = Timer.scheduledTimer(withTimeInterval: 0.4, repeats: false) { [weak self] _ in
+            guard let self, self.displays() != self.applied else { return }
+            self.layoutWindows()
+        }
+    }
+    func layoutBackgrounds(_ now: [Display]) {
+        // Hide the window of a display that went away and keep it, already drawn, for when the display returns. Keep only the latest one.
+        for (id, b) in backgrounds where background == "own" || !now.contains(where: { $0.id == id }) {
+            if background == "own" || !b.window.isVisible { drop(b.web); backgrounds[id] = nil }
+            b.window.orderOut(nil)
+        }
+        guard background != "own" else { return }
+        for d in now {
+            if let b = backgrounds[d.id] {
+                if b.window.frame != d.frame { b.window.setFrame(d.frame, display: true) }
+                if !b.window.isVisible { b.window.orderFront(nil) }
+                sendPlain(b.web)
+                continue
+            }
+            let w = NSWindow(contentRect: d.frame, styleMask: .borderless, backing: .buffered, defer: false)
+            w.isReleasedWhenClosed = false
+            w.level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.desktopWindow)))
+            w.collectionBehavior = deskBehavior
+            w.ignoresMouseEvents = true
+            w.hasShadow = false
+            w.backgroundColor = baseColor
+            w.alphaValue = 0      // shown once its page is drawn
+            let web = makeWeb("background", d.frame)
+            w.contentView = web
+            w.setFrame(d.frame, display: true)
+            w.orderFront(nil)
+            backgrounds[d.id] = (w, web)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak w] in w?.alphaValue = 1 }      // in case the page never reports
+        }
+    }
+    /// Only the first display has text, so the pages on the others are told not to darken the picture.
+    func sendPlain(_ web: WKWebView) {
+        let first = applied.first.flatMap { backgrounds[$0.id]?.web }
+        web.evaluateJavaScript("window.deck&&deck.plain(\(web !== first));0", completionHandler: nil)
+    }
+    func drop(_ web: WKWebView) {
+        web.configuration.userContentController.removeScriptMessageHandler(forName: "deck")
+        webViews.removeAll { $0 === web }
+    }
+    // Just above the desktop icons and below normal windows. The centre view lets clicks through; the parts you press are small windows one level higher.
+    func makeCards(_ p: Places) {
         let (stage, stageView) = makePanel("stage", p.stage, above: 1)
         stage.ignoresMouseEvents = true
         stageWindow = stage; stageWeb = stageView
         controlsWindow = makePanel("controls", NSRect(x: p.stage.midX - 235, y: p.stage.minY, width: 470, height: 82)).0
         (cardsWindow, cardsWeb) = makePanel("panel", p.cards)
         gearWindow = makeGear(NSRect(x: p.stage.midX + 86, y: p.stage.maxY - 31, width: Self.gearSize, height: Self.gearSize))
-        windows += [stageWindow, controlsWindow, cardsWindow, gearWindow].compactMap { $0 }
         if hiddenCards.count == cards.count { cardsWindow?.orderOut(nil) }
         placeCalendar()
+    }
+    func moveCards(_ p: Places) {
+        // The player and the gear keep their place within the centre view. Its page reports new places if its size changed.
+        if let s = stageWindow, s.frame != p.stage {
+            let old = s.frame
+            for w in [controlsWindow, gearWindow].compactMap({ $0 }) {
+                w.setFrameOrigin(NSPoint(x: p.stage.minX + w.frame.minX - old.minX, y: p.stage.maxY - (old.maxY - w.frame.minY)))
+            }
+            s.setFrame(p.stage, display: true)
+        }
+        if let c = cardsWindow {
+            let h = min(c.frame.height, p.cards.height)
+            c.setFrame(NSRect(x: p.cards.minX, y: p.cards.maxY - h, width: p.cards.width, height: h), display: true)
+        }
+        calWindow?.setFrame(p.calendar, display: true)
     }
 
     static let gearSize: CGFloat = 36
@@ -222,10 +284,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
 
     /// Places only the calendar again. While it is open, the centre view keeps just the time and a one-line player.
     func placeCalendar() {
-        if let w = calWeb {
-            w.configuration.userContentController.removeScriptMessageHandler(forName: "deck")
-            webViews.removeAll { $0 === w }
-        }
+        if let w = calWeb { drop(w) }
         calWindow?.orderOut(nil)
         calWindow = nil; calWeb = nil; range = nil
         push(["type": "picked", "day": 0, "events": []])
@@ -262,6 +321,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         else if background == "cover", let d = defaults.data(forKey: "cover"), let g = Look.grid(d) {
             look = Look.solve(g, p.screen.size, zones, calm: !live)
             cover = "data:image/png;base64," + d.base64EncodedString()
+            if let c = Look.average(d) { baseColor = c; backgrounds.values.forEach { $0.window.backgroundColor = c } }
         }
         push(["type": "look", "cover": cover, "calm": !live, "light": look.light,
               "fill": [look.fill.x, look.fill.y, look.fill.z].map { ($0 * 255).rounded() }, "glass": look.glass,
@@ -288,7 +348,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         case "ready":
             latest["settings"] = settings
             if latest["music"] != nil { latest["music"] = musicMessage() }   // use the current playback position
+            if let web, backgrounds.values.contains(where: { $0.web === web }) { sendPlain(web) }
             for m in latest.values { push(m, to: web) }
+        case "painted": backgrounds.values.first { $0.web === web }?.window.alphaValue = 1
         case "saveTodos":
             guard let t = body["todos"] as? [[String: Any]] else { return }
             latest["todos"] = ["type": "todos", "todos": t]
@@ -580,8 +642,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         add(m, S("login"), #selector(toggleLogin), on: SMAppService.mainApp.status == .enabled)
         add(m, S("quit"), #selector(quit))
     }
-    @objc func setBackground(_ i: NSMenuItem) { defaults.set(i.representedObject as? String, forKey: "background"); rebuildWindows() }
-    @objc func setSide(_ i: NSMenuItem) { defaults.set(i.representedObject as? String, forKey: "side"); rebuildWindows() }
+    @objc func setBackground(_ i: NSMenuItem) { defaults.set(i.representedObject as? String, forKey: "background"); layoutWindows() }
+    @objc func setSide(_ i: NSMenuItem) { defaults.set(i.representedObject as? String, forKey: "side"); layoutWindows() }
     @objc func toggleCalendarView() { showCalendar(!calendarOn) }
     @objc func toggleCard(_ i: NSMenuItem) {
         guard let id = i.representedObject as? String else { return }

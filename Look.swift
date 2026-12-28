@@ -36,6 +36,12 @@ struct Look {
         CGContext(data: nil, width: size, height: size, bitsPerComponent: 8, bytesPerRow: size * 4,
                   space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
     }
+    static func average(_ data: Data) -> NSColor? {
+        guard let img = NSBitmapImageRep(data: data)?.cgImage, let c = context(1) else { return nil }
+        c.interpolationQuality = .high; c.draw(img, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+        guard let p = c.data?.assumingMemoryBound(to: UInt8.self) else { return nil }
+        return NSColor(srgbRed: Double(p[0]) / 255, green: Double(p[1]) / 255, blue: Double(p[2]) / 255, alpha: 1)
+    }
     static func grid(_ data: Data) -> [RGB]? {
         guard let img = NSBitmapImageRep(data: data)?.cgImage, let c = context(n) else { return nil }
         c.interpolationQuality = .high

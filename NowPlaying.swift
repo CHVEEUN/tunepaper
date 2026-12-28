@@ -29,11 +29,16 @@ struct Sources {
     enum Kind { case spotify, other }
     var spotify: [String: Any] = [:], other: Track?
     var recent = Kind.spotify
-    var spotifyPaused: Date?, otherPaused: Date?
+    var spotifyPaused: Date?, otherPaused: Date?, gap: Date?
 
     mutating func set(spotify m: [String: Any], now: Date = Date()) {
-        spotify = m
         let s = m["state"] as? String
+        // Spotify can report nothing for a moment, such as while moving playback to another device. Keep the song until that lasts 3 seconds.
+        if s == "stopped", ["playing", "paused"].contains(spotify["state"] as? String) {
+            if gap == nil { gap = now }
+            if now.timeIntervalSince(gap!) < 3 { return }
+        } else if s != "stopped" { gap = nil }
+        spotify = m
         if s != "paused" { spotifyPaused = nil } else if spotifyPaused == nil { spotifyPaused = now }
     }
     mutating func set(other t: Track?, now: Date = Date()) {
