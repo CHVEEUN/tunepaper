@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 
 /// A saved playlist, album or artist. Only its ID is kept from the link, and every address is built again from it.
 struct Playlist: Equatable {
@@ -119,6 +119,30 @@ final class Playlists {
     }
 }
 
+/// Starting a playlist makes Spotify open its window again. If no window was on screen before, this hides Spotify as soon as one appears.
+/// Hiding it beforehand does not help: a minimised window still comes back.
+final class WindowKeeper {
+    private let pid: pid_t, app: NSRunningApplication, end = Date().addingTimeInterval(4)
+    private var timer: Timer?
+    /// Returns nil when a window is on screen, so an open window is never touched.
+    init?(_ app: NSRunningApplication) {
+        self.app = app; pid = app.processIdentifier
+        if app.isActive || Self.visible(pid) { return nil }
+        timer = Timer.scheduledTimer(withTimeInterval: 0.03, repeats: true) { [weak self] t in
+            guard let self, Date() < self.end else { return t.invalidate() }
+            guard Self.visible(self.pid) else { return }
+            if self.app.isHidden { return t.invalidate() }      // going away
+            self.app.hide()
+        }
+    }
+    func stop() { timer?.invalidate() }
+    deinit { stop() }
+    static func visible(_ pid: pid_t) -> Bool {
+        let all = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
+        return all.contains { $0[kCGWindowOwnerPID as String] as? pid_t == pid && $0[kCGWindowLayer as String] as? Int == 0 }
+    }
+}
+
 /// Starts a playlist in Spotify. This is the only place that knows how, so it is easy to change if Spotify's command does.
 final class PlaylistPlayer {
     enum Result { case playing, opened, denied, missing }
@@ -126,7 +150,9 @@ final class PlaylistPlayer {
     var launch: (@escaping () -> Void) -> Void      // opens Spotify in the background and calls back when it should be ready
     var script: (String) -> (out: String, err: String)      // called off the main thread
     var open: (URL) -> Void
+    var keep: () -> WindowKeeper? = { nil }      // called on the main thread just before the command
     var patience = 3.0
+    private var keeper: WindowKeeper?
     private var turn = 0
     init(installed: @escaping () -> Bool, running: @escaping () -> Bool, launch: @escaping (@escaping () -> Void) -> Void, script: @escaping (String) -> (out: String, err: String), open: @escaping (URL) -> Void) {
         self.installed = installed; self.running = running; self.launch = launch; self.script = script; self.open = open
@@ -140,11 +166,13 @@ final class PlaylistPlayer {
     }
     /// If the song has not changed after three seconds, shows the playlist in Spotify instead, so you can press play there.
     private func start(_ p: Playlist, _ now: Int, _ done: @escaping (Result) -> Void) {
-        let state = "if player state is playing then return id of current track"
+        let state = "if player state is playing then return (id of current track) & \" \" & (player position as integer)"
+        keeper?.stop(); keeper = keep()
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             guard let self else { return }
-            func finish(_ r: Result) { DispatchQueue.main.async { if self.turn == now { if r == .opened { self.open(p.url) }; done(r) } } }
-            func song() -> String { self.running() ? self.script("tell application id \"com.spotify.client\"\n\(state)\nend tell").out.trimmingCharacters(in: .whitespacesAndNewlines) : "" }
+            func finish(_ r: Result) { DispatchQueue.main.async { if self.turn == now { if r == .opened { self.keeper?.stop(); self.open(p.url) }; done(r) } } }
+            /// The song and the second it is at.
+            func song() -> [Substring] { (self.running() ? self.script("tell application id \"com.spotify.client\"\n\(state)\nend tell").out.trimmingCharacters(in: .whitespacesAndNewlines) : "").split(separator: " ") }
             let before = song(), r = self.running() ? self.script("tell application id \"com.spotify.client\" to play track \"\(p.uri)\"") : (out: "", err: "closed")
             if r.err.contains("-1743") { return finish(.denied) }
             if !r.err.isEmpty { return finish(.opened) }
@@ -152,7 +180,9 @@ final class PlaylistPlayer {
             while Date() < end {
                 Thread.sleep(forTimeInterval: 0.3)
                 let s = song()
-                if !s.isEmpty, s != before { return finish(.playing) }
+                guard s.count == 2 else { continue }
+                // The same song counts too when it starts again from the beginning.
+                if s[0] != before.first || (Int(s[1]) ?? 0) < (before.last.flatMap { Int($0) } ?? 0) { return finish(.playing) }
             }
             finish(.opened)
         }

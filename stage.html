@@ -20,14 +20,14 @@ body{color:var(--ink);font:17px/1.3 "Apple SD Gothic Neo",-apple-system,sans-ser
 #cover{position:absolute;inset:0;border-radius:8px;overflow:hidden;background:#23272f;box-shadow:0 14px 40px rgba(0,0,0,.42)}
 #cover img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}#cover .in{animation:in .6s ease}@keyframes in{from{opacity:0}}@media (prefers-reduced-motion:reduce){#cover .in{animation-duration:1ms}}
 /* The record is the volume knob. RecordView in the app takes the mouse. Only #shine turns, so the record itself stays in place. */
-#lp{position:absolute;inset:4% 4%;border-radius:50%;translate:12% 0;transition:translate 1s cubic-bezier(.3,.7,.2,1),scale .25s ease-out;
+#lp{position:absolute;inset:4% 4%;border-radius:50%;transition:translate 1s cubic-bezier(.3,.7,.2,1),scale .25s ease-out;
  background:repeating-radial-gradient(#17181b 0 2px,#232529 2px 4px);box-shadow:0 6px 24px rgba(0,0,0,.4)}
 #shine,#shine::after{position:absolute;inset:0;border-radius:50%;background:conic-gradient(from 60deg,transparent 0 8%,rgba(255,255,255,.12) 14%,transparent 22% 58%,rgba(255,255,255,.1) 64%,transparent 72%)}
 #shine{transition:rotate .75s cubic-bezier(.3,.1,.2,1)}.held #shine{transition:none}
 /* While turning, the highlights are clearer and there are more of them, so one is always beside the cover. */
 #shine::after{content:"";opacity:0;transition:opacity .75s;background:conic-gradient(from 60deg,transparent 0 10%,rgba(255,255,255,.2) 14%,transparent 18% 27%,rgba(255,255,255,.12) 31%,transparent 35% 44%,rgba(255,255,255,.12) 48%,transparent 52% 60%,rgba(255,255,255,.2) 64%,transparent 68% 77%,rgba(255,255,255,.12) 81%,transparent 85% 93%,rgba(255,255,255,.12) 97%,transparent)}
 .held #shine::after{opacity:1;transition-duration:.15s}
-.playing #lp{translate:30% 0}.over #lp{scale:1.05}
+.knob #lp{translate:12% 0}.playing #lp{translate:30% 0}.over #lp{scale:1.05}
 #vol{position:absolute;right:12px;top:50%;transform:translateY(-50%);max-width:82%;padding:9px 16px;border-radius:16px;background:rgba(14,19,27,.84);color:#fff;text-align:center;opacity:0;transition:opacity .3s}
 #vol.on{opacity:1;transition-duration:.12s}#vol b{display:block;font-size:26px;font-weight:300;line-height:1.15;font-variant-numeric:tabular-nums}#vol span{display:block;font-size:13px}#vol :empty{display:none}
 .bare #vol{right:auto;left:50%;transform:translate(-50%,-50%)}
@@ -58,7 +58,7 @@ function gear(){const r=$('when').getBoundingClientRect();if(r.width)send('gear'
 function ink(px){const n=$('num'),g=document.createElement('canvas').getContext('2d');n.style.fontSize=px+'px';g.font=px+'px Ballet';
  const m=g.measureText(n.textContent);n.style.transform=`translateX(${(m.width-m.actualBoundingBoxRight+m.actualBoundingBoxLeft)/2}px)`}
 /* Report where the record shows at rest, slightly larger so that it is easy to hit. A radius of 0 means there is none. */
-function spot(){const a=$('art').getBoundingClientRect(),s=a.width,bare=B.classList.contains('bare'),cx=a.left+s/2+(bare?0:s*.92*(B.classList.contains('playing')?.3:.12)),r=s*.46*1.05+2;
+function spot(){if(!B.classList.contains('knob'))return;const a=$('art').getBoundingClientRect(),s=a.width,bare=B.classList.contains('bare'),cx=a.left+s/2+(bare?0:s*.92*(B.classList.contains('playing')?.3:.12)),r=s*.46*1.05+2;
  const p=[cx,a.top+s/2,s?r:0,bare?cx-r:a.right].map(v=>Math.round(v*10)/10),k=p.join();
  if(k!==spotSent){spotSent=k;send('record',{cx:p[0],cy:p[1],r:p[2],left:p[3]})}}
 function volume(m){const v=$('vol'),known=m.level!=null,s=$('shine'),angle=()=>parseFloat(getComputedStyle(s).rotate)||0;
@@ -91,7 +91,7 @@ window.deck={update(m){
  if(m.type==='show')look(m);
  if(m.type==='music'){const k=o=>[o.view,o.state,o.name,o.artist,o.artwork].join('\n'),same=k(m)===k(mu);mu=m;if(!same)draw()}
  if(m.type==='record')B.classList.toggle('over',m.over);if(m.type==='volume')volume(m);
- if(m.type==='settings'){big=!!m.calendarOn;B.classList.toggle('own',m.background==='own');draw();gear()}}};
+ if(m.type==='settings'){big=!!m.calendarOn;B.classList.toggle('own',m.background==='own');B.classList.toggle('knob',!!m.knob);draw();gear()}}};
 const place=()=>{fit();gear()};addEventListener('resize',place);document.fonts.ready.then(place);
 tick();setInterval(tick,1000);send('ready');
 </script></body></html>

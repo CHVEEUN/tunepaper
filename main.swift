@@ -85,6 +85,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         launch: { [weak self] ready in self?.launchSpotify(ready) },
         script: { [weak self] in self?.runScript($0) ?? ("", "closed") },
         open: { NSWorkspace.shared.open($0) })
+    var spotifyApp: NSRunningApplication? { NSRunningApplication.runningApplications(withBundleIdentifier: spotifyID).first }
     var listsWindow: NSWindow?, listsWeb: WKWebView?, listsWatch: [Any] = []
     lazy var volume = VolumeControl([.spotify: VolumePort(read: { [weak self] in self?.spotifyVolume() }, write: { [weak self] in self?.setSpotifyVolume($0) }), .mac: MacVolume().port])
     var volumeTarget: VolumeControl.Target { shown == .spotify ? .spotify : .mac }
@@ -96,7 +97,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     var calendarOn: Bool { calWindow != nil }
     var settings: [String: Any] {
         ["type": "settings", "background": background, "calendarOn": calendarOn, "cardMax": places?.cards.height ?? 760, "cards": cards.filter { !hiddenCards.contains($0) },
-         "calMode": defaults.string(forKey: "calMode") ?? "month", "firstWeekday": Calendar.current.firstWeekday]
+         "calMode": defaults.string(forKey: "calMode") ?? "month", "firstWeekday": Calendar.current.firstWeekday,
+         "knob": true, "lists": true]      // the shared pages show these parts only when the app has them; the Windows version does not
     }
 
     struct Display: Equatable { var id: CGDirectDisplayID, frame, visible: NSRect, scale: CGFloat, uuid = "", name = "" }
@@ -312,6 +314,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         case "playList":
             guard let p = playlists.items.first(where: { $0.id == id }) else { return }
             send(["type": "listNote", "text": S("listStarting")], to: [web])
+            playlistPlayer.keep = { [weak self] in self?.spotifyApp.flatMap(WindowKeeper.init) }
             playlistPlayer.play(p) { [weak self, weak web] r in
                 guard let self else { return }
                 self.refreshSpotify()
