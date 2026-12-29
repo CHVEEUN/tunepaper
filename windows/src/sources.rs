@@ -18,6 +18,7 @@ pub struct Track {
     pub cover_key: String,
     pub small: std::sync::Arc<[u8]>, // PNG of the cover, for the background
     pub can: [bool; 4], // previous, play or pause, next, seek
+    pub shuffle: Option<bool>, // None if it cannot be changed
 }
 impl Track {
     pub fn position(&self, now: f64) -> f64 {
@@ -27,7 +28,7 @@ impl Track {
     }
     fn message(&self, now: f64) -> Value {
         json!({"type": "music", "state": if self.playing { "playing" } else { "paused" }, "name": self.title, "artist": self.artist, "album": self.album,
-            "artwork": self.cover, "duration": self.duration.round(), "position": self.position(now).round(), "rate": self.rate,
+            "artwork": self.cover, "duration": self.duration.round(), "position": self.position(now).round(), "rate": self.rate, "shuffle": self.shuffle,
             "can": {"prev": self.can[0], "toggle": self.can[1], "next": self.can[2], "seek": self.duration > 0. && self.can[3]}})
     }
 }

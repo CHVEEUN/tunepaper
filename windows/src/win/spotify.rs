@@ -1,26 +1,80 @@
 //! Starts a playlist in the Spotify app. Its address only opens the page, and there is no official way for another Windows program to start it,
 //! so this presses the page's play button through UI Automation, the same way a screen reader does.
 use super::{note, open, post, Event};
-use std::{sync::atomic::{AtomicU32, Ordering}, thread::sleep, time::{Duration, Instant}};
-use windows::{core::{Result, BOOL, PWSTR}, Win32::{Foundation::*, System::{Com::*, Threading::*}, UI::{Accessibility::*, WindowsAndMessaging::*}}};
+use std::{sync::{atomic::{AtomicBool, AtomicU32, Ordering}, Arc, Mutex}, thread::sleep, time::{Duration, Instant}};
+use windows::{core::{Result, BOOL, PWSTR}, Win32::{Foundation::*, Graphics::Gdi::*, System::{Com::*, Threading::*}, UI::{Accessibility::*, WindowsAndMessaging::*}}};
 
 static TURN: AtomicU32 = AtomicU32::new(0);
 /// How long Spotify may take to start and to show the page.
 const WAIT: Duration = Duration::from_secs(20);
 const LANDMARK_MAIN: i32 = 80002;
 
+/// Spotify's windows that are see-through for now.
+static VEILED: Mutex<Vec<isize>> = Mutex::new(vec![]);
+
 pub fn start(url: String, name: String, view: u32) {
     let turn = TURN.fetch_add(1, Ordering::Relaxed) + 1;
+    let current = move || TURN.load(Ordering::Relaxed) == turn;
     std::thread::spawn(move || {
-        let shown = window().is_some_and(|h| unsafe { !IsIconic(h).as_bool() });
+        // A window that is already on the screen is left alone, as on the Mac.
+        let shown = window().is_some_and(|h| unsafe { !IsIconic(h).as_bool() } && !VEILED.lock().unwrap().contains(&(h.0 as isize)));
+        let done = Arc::new(AtomicBool::new(false));
+        let watch = (!shown).then(|| {
+            // Before the address is opened, because that brings the window up. Spotify may also be starting, so keep looking for new windows.
+            veil();
+            let done = done.clone();
+            std::thread::spawn(move || while current() && !done.load(Ordering::Relaxed) {
+                veil();
+                sleep(Duration::from_millis(15));
+            })
+        });
         open(&url);
         let r = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED).ok().and_then(|_| press(&name, turn)) };
-        note(&format!("playlist: {r:?}"));
-        if TURN.load(Ordering::Relaxed) != turn { return }
-        // Puts the window away again if it was not on the screen before.
-        if let (Ok(true), false, Some(h)) = (&r, shown, window()) { unsafe { let _ = ShowWindowAsync(h, SW_MINIMIZE); } }
+        note(&format!("playlist: {r:?}, window shown before: {shown}"));
+        if !current() { return } // the next one goes on with the same windows
+        done.store(true, Ordering::Relaxed);
+        if let Some(w) = watch { w.join().ok(); } // or it could hide a window again
+        if let (Ok(true), false, Some(h)) = (&r, shown, window()) {
+            unsafe { let _ = ShowWindowAsync(h, SW_MINIMIZE); }
+            sleep(Duration::from_millis(500)); // until the animation is over
+        }
+        unveil();
         post(Event::ListStarted(view));
     });
+}
+/// Makes Spotify's windows see-through. Its page must stay open to be found and pressed, and a minimised window stops updating its page.
+fn veil() {
+    let mut list = VEILED.lock().unwrap();
+    for h in windows() {
+        unsafe {
+            let ex = GetWindowLongPtrW(h, GWL_EXSTYLE);
+            if list.contains(&(h.0 as isize)) || ex as u32 & WS_EX_LAYERED.0 != 0 { continue }
+            SetWindowLongPtrW(h, GWL_EXSTYLE, ex | WS_EX_LAYERED.0 as isize);
+            match SetLayeredWindowAttributes(h, COLORREF(0), 0, LWA_ALPHA) {
+                Ok(()) => list.push(h.0 as isize),
+                Err(e) => {
+                    SetWindowLongPtrW(h, GWL_EXSTYLE, ex);
+                    note(&format!("playlist: {e}"));
+                }
+            }
+        }
+    }
+}
+/// For when this program ends, so that Spotify never stays see-through.
+pub fn stop() {
+    TURN.fetch_add(1, Ordering::Relaxed);
+    if VEILED.lock().unwrap().is_empty() { return }
+    sleep(Duration::from_millis(50)); // the thread that hides windows ends first
+    unveil();
+}
+fn unveil() {
+    for h in VEILED.lock().unwrap().drain(..).map(|h| HWND(h as _)) {
+        unsafe {
+            SetLayeredWindowAttributes(h, COLORREF(0), 255, LWA_ALPHA).ok();
+            SetWindowLongPtrW(h, GWL_EXSTYLE, GetWindowLongPtrW(h, GWL_EXSTYLE) & !(WS_EX_LAYERED.0 as isize));
+            let _ = RedrawWindow(Some(h), None, None, RDW_INVALIDATE | RDW_FRAME | RDW_ALLCHILDREN);
+        }
+    }
 }
 /// True once the page's button has turned into a pause button.
 unsafe fn press(name: &str, turn: u32) -> Result<bool> {
@@ -70,22 +124,25 @@ fn kind(label: &str) -> Option<Button> {
     if l.starts_with("pause") || l.contains("일시정지") || l.contains("일시 정지") || l.contains("일시중지") || l.contains("일시 중지") { return Some(Button::Pause) }
     (l == "play" || l.starts_with("play ") || l.ends_with("재생") || l.ends_with("재생하기")).then_some(Button::Play).filter(|_| !l.contains("셔플"))
 }
-/// Spotify's main window, if it has one.
+/// Spotify's main window, if it is open. It can be minimised.
 fn window() -> Option<HWND> {
+    windows().into_iter().find(|h| unsafe { IsWindowVisible(*h).as_bool() })
+}
+/// Also the hidden ones, because Spotify can keep its window that way after it is closed.
+fn windows() -> Vec<HWND> {
     unsafe extern "system" fn each(h: HWND, l: LPARAM) -> BOOL {
         let (mut class, mut pid) = ([0u16; 32], 0);
         let n = GetClassNameW(h, &mut class) as usize;
-        if !IsWindowVisible(h).as_bool() || !String::from_utf16_lossy(&class[..n]).starts_with("Chrome_WidgetWin") || GetWindowTextLengthW(h) == 0 { return true.into() }
+        if !String::from_utf16_lossy(&class[..n]).starts_with("Chrome_WidgetWin") || GetWindowTextLengthW(h) == 0 { return true.into() }
         GetWindowThreadProcessId(h, Some(&mut pid));
         let Ok(p) = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) else { return true.into() };
         let (mut path, mut len) = ([0u16; 1024], 1024);
         let ok = QueryFullProcessImageNameW(p, PROCESS_NAME_WIN32, PWSTR(path.as_mut_ptr()), &mut len).is_ok();
         CloseHandle(p).ok();
-        if !ok || !String::from_utf16_lossy(&path[..len as usize]).to_lowercase().ends_with("\\spotify.exe") { return true.into() }
-        *(l.0 as *mut Option<HWND>) = Some(h);
-        false.into()
+        if ok && String::from_utf16_lossy(&path[..len as usize]).to_lowercase().ends_with("\\spotify.exe") { (*(l.0 as *mut Vec<HWND>)).push(h) }
+        true.into()
     }
-    let mut found = None;
-    unsafe { EnumWindows(Some(each), LPARAM(&mut found as *mut Option<HWND> as isize)).ok() };
+    let mut found = vec![];
+    unsafe { EnumWindows(Some(each), LPARAM(&mut found as *mut Vec<HWND> as isize)).ok() };
     found
 }

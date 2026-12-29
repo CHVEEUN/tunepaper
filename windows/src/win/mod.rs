@@ -383,6 +383,7 @@ impl App {
             "playpause" => self.press(media::Cmd::Toggle(self.shown)),
             "next" => self.press(media::Cmd::Next(self.shown)),
             "prev" => self.press(media::Cmd::Prev(self.shown)),
+            "shuffle" => if let Some(on) = m["on"].as_bool() { self.press(media::Cmd::Shuffle(self.shown, on)); },
             "seek" => if let Some(ms) = num("ms") { self.media.send(media::Cmd::Seek(self.shown, ms)).ok(); },
             "refreshPRs" => self.refresh_prs(),
             "openPR" => if let Some(u) = m["url"].as_str().filter(|u| prs::is_link(u)) { open(u) },
@@ -677,6 +678,7 @@ fn restart() -> ! {
     if n < 4 {
         if let Ok(exe) = std::env::current_exe() { std::process::Command::new(exe).arg(format!("--again={n}")).spawn().ok(); }
     }
+    spotify::stop();
     tray(false, false);
     std::process::exit(1)
 }
@@ -783,6 +785,7 @@ pub fn run() {
                 DispatchMessageW(&m);
             }
         }
+        spotify::stop();
         tray(false, ko);
         if let Some(a) = APP.with(|a| a.try_borrow_mut().ok().and_then(|mut a| a.take())) {
             a.views.values().for_each(|v| v.close());

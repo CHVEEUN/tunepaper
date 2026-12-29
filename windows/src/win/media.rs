@@ -10,6 +10,7 @@ pub enum Cmd {
     Next(Kind),
     Prev(Kind),
     Seek(Kind, f64),
+    Shuffle(Kind, bool),
     /// Starts Spotify and plays when it is ready.
     StartSpotify,
 }
@@ -131,6 +132,8 @@ impl Media {
         let c = info.Controls()?;
         let toggle = if t.playing { c.IsPauseEnabled() } else { c.IsPlayEnabled() }.unwrap_or(false) || c.IsPlayPauseToggleEnabled().unwrap_or(false);
         t.can = [c.IsPreviousEnabled().unwrap_or(false), toggle, c.IsNextEnabled().unwrap_or(false), c.IsPlaybackPositionEnabled().unwrap_or(false)];
+        // Only for Spotify, as on the Mac. It cannot be changed in some lists or without Premium.
+        if slot == 0 && c.IsShuffleEnabled().unwrap_or(false) { t.shuffle = info.IsShuffleActive().and_then(|v| v.Value()).ok() }
         if let Ok(r) = info.PlaybackRate().and_then(|r| r.Value()) {
             if r > 0. && r <= 16. { t.rate = r }
         }
@@ -189,6 +192,7 @@ impl Media {
                 let begin = s.GetTimelineProperties()?.StartTime()?.Duration;
                 s.TryChangePlaybackPositionAsync(begin + (ms.max(0.) * 10_000.) as i64)?.join()?;
             },
+            Cmd::Shuffle(k, on) => if let Some(s) = get(k) { s.TryChangeShuffleActiveAsync(on)?.join()?; },
             Cmd::StartSpotify => self.play_by = Some(Instant::now() + Duration::from_secs(20)),
         }
         Ok(())

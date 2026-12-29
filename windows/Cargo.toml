@@ -1,6 +1,6 @@
 [package]
 name = "tunepaper"
-version = "1.2.0"
+version = "1.2.2"
 edition = "2021"
 license = "MIT"
 description = "Now playing, events, to-dos and pull requests on the Windows desktop"

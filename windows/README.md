@@ -12,7 +12,7 @@ It uses the same pages as the Mac version (`../*.html`), built into one program 
 
 - **Music:** Spotify and other apps are both read from the Windows media controls.
 - **Volume:** dragging the record changes Spotify in the Windows volume mixer, so the slider inside Spotify may not move with it. For other apps it changes the PC's volume.
-- **Playlists:** Spotify has no official way to start a playlist from another Windows program, so the app opens the playlist and presses the play button on its page through Windows' accessibility interface. This works when Spotify is in Korean or English. If it only opens the playlist, press play there.
+- **Playlists:** Spotify has no official way to start a playlist from another Windows program, so the app opens the playlist and presses the play button on its page through Windows' accessibility interface. This works when Spotify is in Korean or English. Spotify's window stays out of the way if it was closed or minimised. If it only opens the playlist, press play there.
 - **Events:** paste a calendar's iCal address (Google, Outlook, iCloud or any `https` calendar file). Read only. Addresses are stored encrypted with your Windows account.
 - **Position:** cards start on the right, because Windows puts desktop icons on the left. If there are icons on the side with the cards, the cards move inwards to stay clear of them.
 - **Font:** [Pretendard](https://github.com/orioncactus/pretendard) replaces Apple SD Gothic Neo, which only comes with Apple devices.

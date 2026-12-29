@@ -66,6 +66,7 @@ pub const TABLE: &[(&str, &str, &str)] = &[
     ("play", "재생", "Play"),
     ("prevTrack", "이전 곡", "Previous track"),
     ("nextTrack", "다음 곡", "Next track"),
+    ("shuffle", "셔플", "Shuffle"),
     ("spotifyMissing", "스포티파이 앱을 설치하면 음악이 나와요.", "Install Spotify to play music."),
     ("getSpotify", "설치 페이지 열기", "Get Spotify"),
     ("pcVolume", "PC 전체 음량", "PC volume"),
