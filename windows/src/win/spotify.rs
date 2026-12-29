@@ -46,11 +46,14 @@ unsafe fn press(name: &str, turn: u32) -> Result<bool> {
         let Some((e, kind)) = list.iter().filter_map(|(e, n)| Some((e, n, kind(n)?))).find(|(_, n, _)| named(n) || late || pressed.is_some()).map(|(e, _, k)| (e, k)) else { continue };
         if kind == Button::Pause { return Ok(true) }
         if pressed.is_some_and(|t| t.elapsed() < Duration::from_secs(3)) { continue }
-        if tries == 2 { return Ok(false) }
-        // The second try uses the older of the two ways.
-        let r = if tries == 0 { e.GetCurrentPatternAs::<IUIAutomationInvokePattern>(UIA_InvokePatternId).and_then(|p| p.Invoke()) }
+        if tries == 4 { return Ok(false) }
+        // While Spotify is starting, the button is there but does nothing yet.
+        if !e.CurrentIsEnabled()?.as_bool() { continue }
+        // Every second try uses the older of the two ways.
+        let r = if tries % 2 == 0 { e.GetCurrentPatternAs::<IUIAutomationInvokePattern>(UIA_InvokePatternId).and_then(|p| p.Invoke()) }
             else { e.GetCurrentPatternAs::<IUIAutomationLegacyIAccessiblePattern>(UIA_LegacyIAccessiblePatternId).and_then(|p| p.DoDefaultAction()) };
-        note(&format!("playlist: pressed {r:?}"));
+        note(&format!("playlist: pressed {:?}", r.as_ref().err()));
+        if r.is_err_and(|e| e.code().0 as u32 == UIA_E_ELEMENTNOTENABLED) { continue }
         tries += 1;
         pressed = Some(Instant::now());
     }
