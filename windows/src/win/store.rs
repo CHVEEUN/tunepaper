@@ -1,4 +1,5 @@
 //! Settings, to-dos and calendar addresses, kept in %APPDATA%\Tunepaper.
+use crate::playlists::Playlist;
 use base64::{engine::general_purpose::STANDARD, Engine};
 use serde_json::{json, Map, Value};
 use std::{fs, path::PathBuf, time::SystemTime};
@@ -61,6 +62,12 @@ impl Store {
     }
     pub fn save_todos(&self, v: &Value) {
         write(&self.dir.join("todos.json"), v);
+    }
+    pub fn playlists(&self) -> Vec<Playlist> {
+        read(&self.dir.join("playlists.json")).and_then(|v| Some(v.as_array()?.iter().filter_map(Playlist::from_json).collect())).unwrap_or_default()
+    }
+    pub fn save_playlists(&self, v: &Value) {
+        write(&self.dir.join("playlists.json"), v);
     }
     pub fn cover(&self) -> Option<Vec<u8>> {
         fs::read(self.dir.join("cover.png")).ok()

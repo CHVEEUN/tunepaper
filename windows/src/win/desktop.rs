@@ -1,7 +1,7 @@
 //! Displays, the layer behind the desktop icons, and the windows that sit on the desktop.
 use super::MAIN;
 use crate::{cover::hash, layout::{Display, Rect}};
-use std::mem::size_of;
+use std::{mem::size_of, sync::atomic::{AtomicBool, Ordering}};
 use windows::{core::{w, BOOL, PCWSTR}, Win32::{Devices::Display::*, Foundation::*, Graphics::{Dwm::*, Gdi::*}, System::LibraryLoader::GetModuleHandleW, UI::{HiDpi::*, WindowsAndMessaging::*}}};
 
 // MARK: Displays
@@ -123,26 +123,29 @@ unsafe fn icon_host(progman: HWND) -> Option<HWND> {
 
 // MARK: Windows
 const DESK: PCWSTR = w!("TunepaperDesk");
+const RECORD: PCWSTR = w!("TunepaperRecord");
 const PLAIN: PCWSTR = w!("TunepaperWindow");
 
 pub fn instance() -> HINSTANCE {
     unsafe { GetModuleHandleW(None).unwrap_or_default().into() }
 }
-pub fn register(main: WNDPROC, plain: WNDPROC) {
+pub fn register(main: WNDPROC, plain: WNDPROC, record: WNDPROC) {
     unsafe {
         let icon = LoadIconW(Some(instance()), PCWSTR(1 as _)).unwrap_or_default();
         let cursor = LoadCursorW(None, IDC_ARROW).unwrap_or_default();
-        for (name, proc, brush) in [(MAIN, main, 0), (DESK, Some(desk_proc as _), 0), (PLAIN, plain, CreateSolidBrush(COLORREF(0x231a14)).0 as isize)] {
+        for (name, proc, brush) in [(MAIN, main, 0), (DESK, Some(desk_proc as _), 0), (RECORD, record, GetStockObject(BLACK_BRUSH).0 as isize), (PLAIN, plain, CreateSolidBrush(COLORREF(0x231a14)).0 as isize)] {
             RegisterClassExW(&WNDCLASSEXW { cbSize: size_of::<WNDCLASSEXW>() as u32, lpfnWndProc: proc, hInstance: instance(), hIcon: icon, hIconSm: icon, hCursor: cursor, hbrBackground: HBRUSH(brush as _), lpszClassName: name, ..Default::default() });
         }
     }
 }
-unsafe extern "system" fn desk_proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT {
+pub unsafe extern "system" fn desk_proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT {
     match m {
         // Stay below normal windows, whatever is clicked.
         WM_WINDOWPOSCHANGING if GetWindowLongPtrW(h, GWL_STYLE) as u32 & WS_CHILD.0 == 0 => {
             let p = &mut *(l.0 as *mut WINDOWPOS);
-            if !p.flags.contains(SWP_NOZORDER) {
+            if GetWindowLongPtrW(h, GWLP_USERDATA) != 0 && !STACKING.load(Ordering::Relaxed) {
+                p.flags |= SWP_NOZORDER;
+            } else if !p.flags.contains(SWP_NOZORDER) {
                 p.hwndInsertAfter = HWND_BOTTOM;
             }
             LRESULT(0)
@@ -200,8 +203,23 @@ pub fn panel(layer: &Layer, r: Rect, clicks: bool, typing: bool) -> windows::cor
 }
 /// Puts windows at the bottom, the last one lowest.
 pub fn stack(hs: impl IntoIterator<Item = HWND>) {
+    STACKING.store(true, Ordering::Relaxed);
     for h in hs {
         unsafe { SetWindowPos(h, Some(HWND_BOTTOM), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE).ok() };
+    }
+    STACKING.store(false, Ordering::Relaxed);
+}
+static STACKING: AtomicBool = AtomicBool::new(false);
+/// The window keeps its place among the others when it is clicked, because it lies over some of them.
+pub fn keep_order(h: HWND) {
+    unsafe { SetWindowLongPtrW(h, GWLP_USERDATA, 1) };
+}
+/// A window that takes the mouse but is too faint to see. Hidden at first.
+pub fn faint(layer: &Layer) -> windows::core::Result<HWND> {
+    unsafe {
+        let h = CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_LAYERED, RECORD, w!("Tunepaper"), WS_POPUP, 0, 0, 1, 1, Some(layer.host), None, Some(instance()), None)?;
+        SetLayeredWindowAttributes(h, COLORREF(0), 1, LWA_ALPHA)?;
+        Ok(h)
     }
 }
 pub fn place(h: HWND, r: Rect) {

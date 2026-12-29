@@ -2,11 +2,14 @@
 mod calendar;
 mod desktop;
 mod icons;
+mod lists;
 mod media;
+mod record;
+mod sound;
 mod store;
 mod web;
 
-use crate::{layout::{Places, Rect}, look, prs, sources::{Kind, Sources, Track}, strings};
+use crate::{layout::{Places, Rect}, look, playlists::Playlist, prs, sources::{Kind, Sources, Track}, strings, volume::{Do, Volume}};
 use desktop::{Layer, Monitor};
 use chrono::Timelike;
 use serde_json::{json, Value};
@@ -25,6 +28,8 @@ const T_PRS: usize = 3;
 const T_WAKE: usize = 4;
 const T_REVEAL: usize = 5;
 const T_SHOW: usize = 6;
+const T_LISTS: usize = 7;
+const T_PLAY: usize = 8;
 
 pub enum Event {
     Page(u32, Value),
@@ -38,6 +43,11 @@ pub enum Event {
     Prs(Value),
     /// Where the desktop icons are.
     Icons(Vec<Rect>),
+    Mouse(record::Mouse),
+    VolumeRead(u32, Option<i32>),
+    VolumeSet,
+    /// The list's view, and the playlist with the name that was found.
+    ListNamed(u32, Playlist),
     Timer(usize),
     Displays,
     Woke,
@@ -92,6 +102,14 @@ struct App {
     controls: u32,
     cards: u32,
     gear: u32,
+    record: HWND,
+    record_at: [f64; 4],
+    volume: Volume,
+    sound: Sender<Do>,
+    lists: Option<u32>,
+    lists_height: f64,
+    playlists: Vec<Playlist>,
+    starting: Option<lists::Starting>,
     calendar: Option<u32>,
     feeds: Option<u32>,
     feed_list: Vec<Feed>,
@@ -136,7 +154,7 @@ impl App {
     fn settings(&self) -> Value {
         let p = self.places();
         json!({"type": "settings", "background": self.background(), "calendarOn": self.store.flag("calendarOn"), "cardMax": (p.cards.h as f64 / p.scale).floor(), "cards": self.shown_cards(),
-            "calMode": self.store.text("calMode", "month"), "firstWeekday": first_weekday()})
+            "calMode": self.store.text("calMode", "month"), "firstWeekday": first_weekday(), "knob": true, "lists": true})
     }
 
     // MARK: Windows
@@ -166,6 +184,7 @@ impl App {
         self.controls = self.view(desktop::panel(&l, c, true, false)?, "controls", c, p.scale)?;
         self.cards = self.view(desktop::panel(&l, p.cards, true, true)?, "panel", p.cards, p.scale)?;
         self.stage = self.view(desktop::panel(&l, p.stage, false, false)?, "stage", p.stage, p.scale)?;
+        self.record = desktop::faint(&l)?;
         self.place_calendar()?;
         self.show_cards();
         self.apply_look();
@@ -174,6 +193,7 @@ impl App {
     /// Makes the windows match the displays and settings. Existing windows are moved, never replaced, so the desktop does not flash.
     fn layout(&mut self) -> Result<()> {
         let p = self.places();
+        self.close_lists();
         self.layout_backgrounds()?;
         // The page reports new places for the player and the gear only when they change, so keep them where they are until then.
         let old = self.rect(self.stage);
@@ -183,6 +203,7 @@ impl App {
             self.place(id, Rect { x: p.stage.x + m(r.x - old.x), y: p.stage.y + m(r.y - old.y), w: m(r.w), h: m(r.h) }, p.scale);
         }
         self.place(self.stage, p.stage, p.scale);
+        self.place_record();
         let c = self.views[&self.cards].size.1 as f64 / self.views[&self.cards].scale;
         self.place(self.cards, p.card(c), p.scale);
         if let Some(id) = self.calendar { self.place(id, p.calendar, p.scale) }
@@ -238,6 +259,7 @@ impl App {
     }
     /// While the large calendar is open, the centre view keeps just the time and a one-line player.
     fn place_calendar(&mut self) -> Result<()> {
+        self.close_lists();
         if let Some(id) = self.calendar.take() { self.close(id) }
         self.push(json!({"type": "picked", "day": 0, "events": []}));
         self.latest.remove("range");
@@ -246,9 +268,13 @@ impl App {
             let h = desktop::panel(&self.layer, p.calendar, true, false)?;
             self.calendar = Some(self.view(h, "calendar", p.calendar, p.scale)?);
         }
-        desktop::stack([self.gear, self.controls].into_iter().chain(self.calendar).chain([self.cards, self.stage]).map(|i| self.views[&i].hwnd));
+        self.restack();
         self.push(self.settings());
         Ok(())
+    }
+    fn restack(&self) {
+        let at = |i: u32| self.views[&i].hwnd;
+        desktop::stack(self.lists.map(at).into_iter().chain([at(self.gear), self.record, at(self.controls)]).chain(self.calendar.map(at)).chain([at(self.cards), at(self.stage)]));
     }
     fn toggle_calendar(&mut self) -> Result<()> {
         self.store.set("calendarOn", (!self.store.flag("calendarOn")).into());
@@ -305,6 +331,7 @@ impl App {
     fn page(&mut self, id: u32, m: &Value) -> Result<()> {
         let num = |k: &str| m[k].as_f64().filter(|v| v.is_finite() && v.abs() < 8e15);
         let p = self.places();
+        if self.lists == Some(id) { self.lists_page(id, m) }
         match m["cmd"].as_str().unwrap_or("") {
             "ready" => {
                 if self.latest.contains_key("music") {
@@ -329,8 +356,15 @@ impl App {
             "slot" if id == self.stage => {
                 if let (Some(x), Some(y), Some(w), Some(h)) = (num("x"), num("y"), num("w"), num("h")) {
                     if let Some(r) = p.in_stage(x, y, w, h) { self.place(self.controls, r, p.scale) }
+                    self.place_lists();
                 }
             }
+            "record" if id == self.stage => if let (Some(cx), Some(cy), Some(r), Some(left)) = (num("cx"), num("cy"), num("r"), num("left")) {
+                self.record_at = [cx, cy, r, left];
+                self.place_record();
+            },
+            "lists" => self.toggle_lists()?,
+            "closeLists" => self.close_lists(),
             "gear" if id == self.stage => if let (Some(x), Some(y)) = (num("x"), num("y")) { self.place(self.gear, p.gear(x, y), p.scale) },
             // The card window is only as tall as its content, so the rest of the desktop stays clickable.
             "size" if id == self.cards => if let Some(h) = num("h") { self.place(id, p.card(h), p.scale) },
@@ -345,9 +379,9 @@ impl App {
                 }
             }
             "getSpotify" => open("https://www.spotify.com/download/windows/"),
-            "playpause" => { self.media.send(media::Cmd::Toggle(self.shown)).ok(); }
-            "next" => { self.media.send(media::Cmd::Next(self.shown)).ok(); }
-            "prev" => { self.media.send(media::Cmd::Prev(self.shown)).ok(); }
+            "playpause" => self.press(media::Cmd::Toggle(self.shown)),
+            "next" => self.press(media::Cmd::Next(self.shown)),
+            "prev" => self.press(media::Cmd::Prev(self.shown)),
             "seek" => if let Some(ms) = num("ms") { self.media.send(media::Cmd::Seek(self.shown, ms)).ok(); },
             "refreshPRs" => self.refresh_prs(),
             "openPR" => if let Some(u) = m["url"].as_str().filter(|u| prs::is_link(u)) { open(u) },
@@ -452,6 +486,7 @@ impl App {
             Event::Music { spotify, other, installed } => {
                 self.sources.set(spotify, other, installed, now());
                 self.show_music();
+                self.check_started();
             }
             Event::Calendar(m) if m["type"] == "range" => {
                 // Only the calendar view that asked can use it.
@@ -465,6 +500,15 @@ impl App {
                 let old = self.latest.get("prs").filter(|o| m["state"] == "error" && o["state"] == "ok").cloned();
                 self.push(match old { Some(mut o) => { o["stale"] = true.into(); o } None => m });
             }
+            Event::Mouse(m) => self.mouse(m),
+            Event::VolumeRead(n, v) => { self.volume.answer(n, v); self.volume_changed() }
+            Event::VolumeSet => {
+                self.volume.written();
+                for d in self.volume.todo.drain(..) { self.sound.send(d).ok(); }
+            }
+            Event::ListNamed(id, p) => self.list_named(id, p),
+            Event::Timer(T_LISTS) => self.watch_lists(),
+            Event::Timer(T_PLAY) => self.give_up_starting(),
             Event::Icons(l) => {
                 let old = self.places();
                 self.icons = l;
@@ -504,7 +548,7 @@ impl App {
         Ok(())
     }
     fn broken(&self) -> bool {
-        self.views.values().any(|v| !desktop::alive(v.hwnd)) || !desktop::alive(self.layer.host)
+        self.views.values().any(|v| !desktop::alive(v.hwnd)) || !desktop::alive(self.record) || !desktop::alive(self.layer.host)
     }
     fn tick(&mut self) {
         if self.broken() { restart() }
@@ -721,7 +765,7 @@ pub fn run() {
         let wait = if std::env::args().any(|a| a.starts_with("--again=")) { 10_000 } else { 0 };
         if WaitForSingleObject(lock, wait) == WAIT_TIMEOUT { return }
         let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
-        desktop::register(Some(main_proc), Some(feeds_proc));
+        desktop::register(Some(main_proc), Some(feeds_proc), Some(record::record_proc));
         // Hidden, but not message-only, so that it still hears about displays, sleep and Explorer.
         let Ok(h) = CreateWindowExW(WS_EX_TOOLWINDOW, MAIN, w!("Tunepaper"), WS_POPUP, 0, 0, 0, 0, None, None, Some(desktop::instance()), None) else { return };
         WINDOW.store(h.0 as isize, Ordering::Relaxed);
@@ -756,10 +800,10 @@ fn begin(env: ICoreWebView2Environment, ko: bool) -> Result<()> {
     let (layer, monitors) = (desktop::layer().ok_or(E_FAIL)?, desktop::monitors());
     if monitors.is_empty() { return Err(E_FAIL.into()) }
     note(&format!("{layer:?} {monitors:?}"));
-    let feeds = store.feeds();
+    let (feeds, playlists) = (store.feeds(), store.playlists());
     let todos = json!({"type": "todos", "todos": store.todos()});
     let mut a = App {
-        env, store, ko, layer, monitors, icons: vec![], views: HashMap::new(), next: 1, backgrounds: vec![], revealed: vec![], stage: 0, controls: 0, cards: 0, gear: 0, calendar: None, feeds: None,
+        env, store, ko, layer, monitors, icons: vec![], views: HashMap::new(), next: 1, backgrounds: vec![], revealed: vec![], stage: 0, controls: 0, cards: 0, gear: 0, record: HWND::default(), record_at: [0.; 4], volume: Volume::default(), sound: sound::start(), lists: None, lists_height: 0., playlists, starting: None, calendar: None, feeds: None,
         feed_list: feeds.clone(), stale: vec![], latest: HashMap::from([("todos".into(), todos)]), sources: Sources::default(), shown: Kind::Spotify, live: false,
         sent: (None, false, false, Kind::Spotify), look_key: String::new(), look_id: 0, waiting: vec![], next_show: None, shown_at: None, day: chrono::Local::now().date_naive(), media: media::start(), agenda: calendar::start(),
     };

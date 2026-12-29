@@ -114,11 +114,14 @@ impl Worker {
         json!({"type": kind, "state": state, "events": events})
     }
 }
+/// Https only, checked against the certificates that Windows trusts.
+pub fn agent(timeout: Duration) -> ureq::Agent {
+    ureq::Agent::config_builder().https_only(true).timeout_global(Some(timeout))
+        .tls_config(ureq::tls::TlsConfig::builder().provider(ureq::tls::TlsProvider::NativeTls).root_certs(ureq::tls::RootCerts::PlatformVerifier).build()).build().into()
+}
 /// The address is a secret, so errors are never logged with it.
 fn download(url: &str) -> Option<Calendar> {
-    let agent: ureq::Agent = ureq::Agent::config_builder().https_only(true).timeout_global(Some(Duration::from_secs(30)))
-        .tls_config(ureq::tls::TlsConfig::builder().provider(ureq::tls::TlsProvider::NativeTls).root_certs(ureq::tls::RootCerts::PlatformVerifier).build()).build().into();
-    let mut r = agent.get(url).header("User-Agent", "Tunepaper").call().ok()?;
+    let mut r = agent(Duration::from_secs(30)).get(url).header("User-Agent", "Tunepaper").call().ok()?;
     let b = r.body_mut().with_config().limit(20_000_000).read_to_vec().ok()?;
     Calendar::parse(&String::from_utf8_lossy(&b))
 }

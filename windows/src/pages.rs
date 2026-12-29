@@ -5,6 +5,7 @@ pub const PAGES: &[(&str, &str)] = &[
     ("controls", include_str!("../../controls.html")),
     ("panel", include_str!("../../panel.html")),
     ("calendar", include_str!("../../calendar.html")),
+    ("lists", include_str!("../../lists.html")),
     ("gear", include_str!("gear.html")),
     ("feeds", include_str!("feeds.html")),
 ];

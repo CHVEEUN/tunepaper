@@ -5,9 +5,11 @@ mod ics;
 mod layout;
 mod look;
 mod pages;
+mod playlists;
 mod prs;
 mod sources;
 mod strings;
+mod volume;
 mod zones;
 #[cfg(windows)]
 mod win;

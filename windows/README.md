@@ -4,13 +4,15 @@
 
 The Windows version of [Tunepaper](../README.md): what's playing, your events, to-dos and GitHub pull requests on the desktop, over a blurred version of the album cover.
 
-This is the first release. It has been tested on one Windows 11 PC with one display. Calendar feeds, open at sign-in and several displays have not been tested on a real PC yet, so please report problems.
+It has been tested on one Windows 11 PC with one display. Calendar feeds, open at sign-in and several displays have not been tested on a real PC yet, so please report problems.
 
 It uses the same pages as the Mac version (`../*.html`), built into one program written in Rust. `src/look.rs` is a port of `../Look.swift`; change both together with `../background.html`.
 
 ## What differs from the Mac version
 
 - **Music:** Spotify and other apps are both read from the Windows media controls.
+- **Volume:** dragging the record changes Spotify in the Windows volume mixer, so the slider inside Spotify may not move with it. For other apps it changes the PC's volume.
+- **Playlists:** Spotify has no official way to start a playlist from another Windows program. If it only opens the playlist, press play there.
 - **Events:** paste a calendar's iCal address (Google, Outlook, iCloud or any `https` calendar file). Read only. Addresses are stored encrypted with your Windows account.
 - **Position:** cards start on the right, because Windows puts desktop icons on the left. If there are icons on the side with the cards, the cards move inwards to stay clear of them.
 - **Font:** [Pretendard](https://github.com/orioncactus/pretendard) replaces Apple SD Gothic Neo, which only comes with Apple devices.
@@ -31,11 +33,11 @@ To change the settings, use the gear next to the time or the icon in the taskbar
 
 ## Privacy
 
-There is no account, analytics or server for this app. The app itself connects only to the calendar addresses you add, and to GitHub through `gh`. It never reads or stores your GitHub token. The pages are drawn by Microsoft's WebView2 Runtime, which has its own [data and privacy terms](https://learn.microsoft.com/microsoft-edge/webview2/concepts/data-privacy).
+There is no account, analytics or server for this app. The app itself connects only to the calendar addresses you add, to `open.spotify.com` or `www.youtube.com` once when you add a playlist, to look up its name, and to GitHub through `gh`. It never reads or stores your GitHub token. The pages are drawn by Microsoft's WebView2 Runtime, which has its own [data and privacy terms](https://learn.microsoft.com/microsoft-edge/webview2/concepts/data-privacy).
 
 ## Uninstall
 
-Turn off open at sign-in if you use it, and quit from the menu. Then delete the program's folder and the two folders listed under Files. The first one holds your to-dos.
+Turn off open at sign-in if you use it, and quit from the menu. Then delete the program's folder and the two folders listed under Files. The first one holds your to-dos and playlists.
 
 ## Build
 
@@ -51,7 +53,7 @@ From Linux, with `gcc-mingw-w64-x86-64`: add `--target x86_64-pc-windows-gnu` an
 
 ## Files
 
-- `%APPDATA%\Tunepaper`: settings, to-dos, calendar addresses and a small copy of the last cover
+- `%APPDATA%\Tunepaper`: settings, to-dos, playlists, calendar addresses and a small copy of the last cover
 - `%LOCALAPPDATA%\Tunepaper`: browser data, which can be deleted while the app is closed
 
 ## Licence

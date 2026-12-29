@@ -4,7 +4,12 @@
 
 [Tunepaper](../README.ko.md)의 Windows 버전입니다. 지금 듣는 음악, 일정, 할 일, GitHub PR을 흐린 앨범 커버 위에 보여 줍니다.
 
-첫 공개 버전입니다. 모니터가 하나인 Windows 11 PC 한 대에서 시험했습니다. 캘린더 주소 연결, 로그인 시 자동 실행, 여러 모니터는 아직 실제 PC에서 시험하지 못했으니 문제가 있으면 알려 주세요.
+모니터가 하나인 Windows 11 PC 한 대에서 시험했습니다. 캘린더 주소 연결, 로그인 시 자동 실행, 여러 모니터는 아직 실제 PC에서 시험하지 못했으니 문제가 있으면 알려 주세요.
+
+## Mac 버전과 다른 점
+
+- **음량:** 레코드판을 끌면 Windows 볼륨 믹서에서 Spotify의 음량이 바뀝니다. 그래서 Spotify 안의 음량 막대는 함께 움직이지 않을 수 있습니다. 다른 앱은 PC 전체 음량이 바뀝니다.
+- **재생목록:** Windows에는 다른 프로그램이 Spotify 재생목록을 바로 트는 공식 방법이 없습니다. 재생목록이 열리기만 하면 Spotify에서 재생을 눌러 주세요.
 
 ## 필요한 것
 
@@ -28,11 +33,11 @@
 
 ## 개인 정보
 
-이 앱에는 계정, 사용 분석, 서버가 없습니다. 앱이 직접 접속하는 곳은 추가한 캘린더 주소와, `gh`를 통한 GitHub뿐입니다. GitHub 토큰은 읽거나 저장하지 않습니다. 화면은 Microsoft의 WebView2 Runtime이 그리며, 여기에는 [별도의 개인 정보 안내](https://learn.microsoft.com/microsoft-edge/webview2/concepts/data-privacy)가 적용됩니다.
+이 앱에는 계정, 사용 분석, 서버가 없습니다. 앱이 직접 접속하는 곳은 추가한 캘린더 주소, 재생목록을 추가할 때 이름을 한 번 불러오는 `open.spotify.com` 또는 `www.youtube.com`, `gh`를 통한 GitHub뿐입니다. GitHub 토큰은 읽거나 저장하지 않습니다. 화면은 Microsoft의 WebView2 Runtime이 그리며, 여기에는 [별도의 개인 정보 안내](https://learn.microsoft.com/microsoft-edge/webview2/concepts/data-privacy)가 적용됩니다.
 
 ## 제거
 
 로그인 시 자동 실행을 켰다면 끄고, 메뉴에서 앱을 종료한 뒤 프로그램 폴더와 다음 폴더를 지웁니다.
 
-- `%APPDATA%\Tunepaper` (할 일, 설정, 캘린더 주소가 들어 있습니다)
+- `%APPDATA%\Tunepaper` (할 일, 재생목록, 설정, 캘린더 주소가 들어 있습니다)
 - `%LOCALAPPDATA%\Tunepaper`
