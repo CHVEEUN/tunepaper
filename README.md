@@ -67,7 +67,7 @@ This builds the app on your Mac, puts it in `~/Applications/Tunepaper.app` and o
 macOS asks for these when they are first needed. It may ask again after you rebuild the app.
 
 - **Calendars:** to show your events. The app never changes them.
-- **Control of Spotify:** to read the current song and to play, pause, skip, change its volume and start a playlist.
+- **Control of Spotify:** to read the current song and to play, pause, skip, shuffle, change its volume and start a playlist.
 - **Control of your browser:** only when YouTube is playing with a small cover. The app looks for the matching YouTube tab so it can show a sharper one. If you refuse, the small cover stays. Works in Chrome, Safari, Edge, Brave, Arc and Vivaldi.
 
 ## Privacy

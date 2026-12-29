@@ -35,6 +35,10 @@ button.pill:hover{background:color-mix(in srgb,var(--ink) 12%,var(--pill))}
 .why{padding:0 10px 0 22px;height:54px;gap:14px}
 .why button{border:1px solid color-mix(in srgb,var(--ink) 34%,transparent);padding:6px 14px;border-radius:17px;white-space:nowrap}
 .ctl .lists{position:absolute;right:4px;top:0}
+.ctl .shuffle{position:absolute;left:4px;top:0;color:color-mix(in srgb,var(--ink) 60%,transparent)}
+.ctl .shuffle svg{width:20px;height:20px}
+.ctl .shuffle[aria-pressed=true]{color:var(--now)}
+.ctl .shuffle[aria-pressed=true]::after{content:"";position:absolute;left:50%;bottom:3px;width:4px;height:4px;margin-left:-2px;border-radius:2px;background:currentColor}
 body{gap:10px}.round{width:54px;height:54px;justify-content:center;flex:none}.round svg{width:20px;height:20px}
 </style></head><body class="fade">
 <script>
@@ -48,8 +52,13 @@ let mu={},at=0,big=false,hasLists=false,key='',pos,fill;
 const toggle=()=>mu.state==='playing'?btn(S.pause,'M7 5h4v14H7zM13 5h4v14h-4z','playpause'):btn(S.play,PLAY,'playpause');
 const prev=()=>btn(S.prevTrack,'M6 5h2v14H6zM20 5v14L9 12z','prev'),next=()=>btn(S.nextTrack,'M16 5h2v14h-2zM4 5v14l11-7z','next');
 const LIST='M3 5h12v2H3zM3 10.5h12v2H3zM3 16h7v2H3zM15 13.5v7l6-3.5z',lists=cls=>{if(!hasLists)return [];const b=el('button',cls);b.ariaLabel=b.title=S.lists;b.ariaHasPopup='dialog';b.append(icon(LIST));b.onclick=()=>send('lists');return [b]};
+const SHUFFLE='M10.59 9.17 5.41 4 4 5.41l5.17 5.17zM14.5 4l2.04 2.04L4 18.59 5.41 20 17.96 7.46 20 9.5V4zM14.83 13.41l-1.41 1.41 3.13 3.13L14.5 20H20v-5.5l-2.04 2.04z';
+// The new state shows at once. A reading from before the click may still arrive, so it doesn't count for a moment.
+let want=null,until=0;
+const shuffle=()=>{if(typeof mu.shuffle!=='boolean')return [];const b=el('button','shuffle');b.ariaLabel=b.title=S.shuffle;b.ariaPressed=String(mu.shuffle);b.append(icon(SHUFFLE));
+ b.onclick=()=>{want=!mu.shuffle;until=Date.now()+1500;mu={...mu,shuffle:want};send('shuffle',{on:want});draw();document.querySelector('.shuffle')?.focus({focusVisible:false})};return [b]};
 function draw(){
- const k=JSON.stringify([mu.view,mu.state,mu.name,mu.artist,mu.artwork,mu.duration,mu.can,big,hasLists]);if(k===key)return;key=k;pos=fill=null;
+ const k=JSON.stringify([mu.view,mu.state,mu.name,mu.artist,mu.artwork,mu.duration,mu.can,mu.shuffle,big,hasLists]);if(k===key)return;key=k;pos=fill=null;
  if(!mu.state)return document.body.replaceChildren();
  if(mu.view!=='now'){
   if(mu.state==='missing'||mu.state==='denied'){const p=el('div','pill why'),no=mu.state==='denied';p.append(el('span','',no?S.spotifyDenied:S.spotifyMissing));
@@ -60,8 +69,8 @@ function draw(){
   p.append(a,t,prev(),toggle(),next(),...lists());return document.body.replaceChildren(p)}
  const f=el('div'),s=el('div','seek'),bar=el('div'),i=el('i'),c=el('div','ctl');f.id='full';bar.id='bar';if(!mu.duration)s.classList.add('none');if(!can('seek'))bar.className='off';pos=el('span');fill=el('b');i.append(fill);bar.append(i);
  bar.onclick=e=>{if(!mu.duration||!can('seek'))return;const r=bar.getBoundingClientRect(),v=Math.min(1,Math.max(0,(e.clientX-r.left)/r.width))*mu.duration;mu.position=v;at=Date.now();tick();send('seek',{ms:Math.round(v)})};
- s.append(pos,bar,el('span','',time(mu.duration||0)));c.append(prev(),toggle(),next(),...lists('lists'));f.append(s,c);document.body.replaceChildren(f);tick()}
+ s.append(pos,bar,el('span','',time(mu.duration||0)));c.append(...shuffle(),prev(),toggle(),next(),...lists('lists'));f.append(s,c);document.body.replaceChildren(f);tick()}
 function tick(){if(!pos||!mu.duration)return;const t=Math.min(mu.duration,mu.position+(mu.state==='playing'?(Date.now()-at)*(mu.rate||1):0));pos.textContent=time(t);fill.style.width=t/mu.duration*100+'%'}
-window.deck={update(m){if(m.type==='show')look(m);if(m.type==='music'){mu=m;at=Date.now();draw();tick()}if(m.type==='settings'){big=!!m.calendarOn;hasLists=!!m.lists;draw()}}};
+window.deck={update(m){if(m.type==='show')look(m);if(m.type==='music'){mu=typeof m.shuffle==='boolean'&&Date.now()<until?{...m,shuffle:want}:m;at=Date.now();draw();tick()}if(m.type==='settings'){big=!!m.calendarOn;hasLists=!!m.lists;draw()}}};
 setInterval(tick,1000);send('ready');
 </script></body></html>

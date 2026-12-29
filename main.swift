@@ -550,6 +550,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         case "playMusic": playMusic()
         case "getSpotify": if let u = URL(string: "https://www.spotify.com/download/mac/") { NSWorkspace.shared.open(u) }
         case "playpause", "next", "prev": closeLists(); control(cmd)
+        case "shuffle": if shown == .spotify, let on = body["on"] as? Bool { closeLists(); spotify("set shuffling to \(on)") }
         case "seek":
             if let ms = (body["ms"] as? NSNumber)?.doubleValue, ms.isFinite { control("seek", ms: Int(min(max(ms, 0), 1e9))) }
         case "openSpotify": openApp(spotifyID)
@@ -730,7 +731,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
           try
             set c to artwork url of t
           end try
-          return s & z & (name of t) & z & (artist of t) & z & (album of t) & z & c & z & (duration of t) & z & (((player position) * 1000) as integer)
+          set h to ""
+          try
+            if shuffling enabled then set h to shuffling as string
+          end try
+          return s & z & (name of t) & z & (artist of t) & z & (album of t) & z & c & z & (duration of t) & z & (((player position) * 1000) as integer) & z & h
         end tell
         """
         scriptQueue.async { [weak self] in
@@ -739,9 +744,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
             var m: [String: Any] = ["type": "music", "state": "stopped"]
             let f = r.out.trimmingCharacters(in: .newlines).components(separatedBy: "\u{1F}")
             if r.err.contains("-1743") { m["state"] = "denied" }
-            else if f.count == 7 {
+            else if f.count == 8 {
                 m = ["type": "music", "state": f[0], "name": f[1], "artist": f[2], "album": f[3],
                      "artwork": f[4], "duration": Int(f[5]) ?? 0, "position": Int(f[6]) ?? 0]
+                // Left out when Spotify doesn't allow a change, so the button is hidden.
+                if ["true", "false"].contains(f[7]) { m["shuffle"] = f[7] == "true" }
             }
             DispatchQueue.main.async { self.polling = false; self.pushMusic(m) }
         }

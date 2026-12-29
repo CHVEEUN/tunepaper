@@ -28,7 +28,7 @@ enum Strings {
         "noEventsThisWeek": ("이번 주는 일정이 없어요.", "No events this week."), "noEventsWeek": ("이 주에는 일정이 없어요.", "No events in this week."),
         "more": ("+{n}개", "+{n} more"), "count": ("{n}개", "{n} events"), "dayHint": ("하루 일정 보기", "Show this day"), "dayEvents": ("{d}, 일정 {n}개", "{d}, events: {n}"),
         // Playback
-        "pause": ("일시정지", "Pause"), "play": ("재생", "Play"), "prevTrack": ("이전 곡", "Previous track"), "nextTrack": ("다음 곡", "Next track"),
+        "pause": ("일시정지", "Pause"), "play": ("재생", "Play"), "prevTrack": ("이전 곡", "Previous track"), "nextTrack": ("다음 곡", "Next track"), "shuffle": ("셔플", "Shuffle"),
         "spotifyDenied": ("스포티파이 제어 권한이 꺼져 있어요.", "Spotify access is off."), "spotifyMissing": ("스포티파이 앱을 설치하면 음악이 나와요.", "Install Spotify to play music."),
         "volume": ("음량", "Volume"), "macVolume": ("Mac 전체 음량", "Mac volume"), "volumeHint": ("위아래로 끌어 음량 조절", "Drag up or down to change the volume"),
         "volumeFixed": ("이 스피커는 여기서 음량을 바꿀 수 없어요.", "This speaker's volume can't be changed here."), "volumeFailed": ("스포티파이 음량을 읽지 못했어요.", "Couldn't read Spotify's volume."),
