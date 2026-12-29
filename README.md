@@ -27,10 +27,18 @@ To change the background, position, display, cards, calendars and open at login,
 ## Requirements
 
 - macOS 14 or later
-- Xcode command line tools (`xcode-select --install`)
+- To install with Homebrew or from source: Xcode command line tools (`xcode-select --install`)
 - For the pull requests card: [GitHub CLI](https://cli.github.com), signed in with `gh auth login`
 
 ## Install
+
+### Download
+
+1. Download [Tunepaper-1.2.0.dmg](https://github.com/CHVEEUN/tunepaper/releases/download/v1.2.0/Tunepaper-1.2.0.dmg).
+2. Quit Tunepaper from its menu if it is running.
+3. Open the file, drag Tunepaper to Applications and open it from there.
+
+The app is signed and notarized by Apple, and runs on Apple silicon and Intel Macs. To update, do the same with the newer file and replace the old app.
 
 ### With Homebrew
 
@@ -81,7 +89,7 @@ Apple has no public API for reading what other apps are playing, so Tunepaper us
 
 Turn off open at login if you use it, and quit from the menu. Then delete:
 
-- `~/Applications/Tunepaper.app`, or run `brew uninstall tunepaper` if you used Homebrew
+- `Tunepaper.app` in Applications if you downloaded it, or `~/Applications/Tunepaper.app` if you built it from source. If you used Homebrew, run `brew uninstall tunepaper` instead
 - `~/Library/Application Support/Tunepaper`, which holds your to-dos and playlists
 
 To remove the settings as well, run `defaults delete local.tunepaper`.

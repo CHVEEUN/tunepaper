@@ -27,10 +27,18 @@
 ## 필요한 것
 
 - macOS 14 이상
-- Xcode 명령어 도구 (`xcode-select --install`)
+- Homebrew나 소스로 설치하려면 Xcode 명령어 도구 (`xcode-select --install`)
 - GitHub PR 카드를 쓰려면 [GitHub CLI](https://cli.github.com)를 설치하고 `gh auth login`으로 로그인
 
 ## 설치
+
+### 내려받아 설치
+
+1. [Tunepaper-1.2.0.dmg](https://github.com/CHVEEUN/tunepaper/releases/download/v1.2.0/Tunepaper-1.2.0.dmg)를 내려받습니다.
+2. Tunepaper가 켜져 있으면 메뉴에서 종료합니다.
+3. 파일을 열어 Tunepaper를 Applications로 끌어다 놓고, 거기서 엽니다.
+
+Apple 공증을 받은 앱이고, Apple Silicon과 Intel Mac에서 모두 됩니다. 업데이트할 때는 새 파일로 똑같이 하고 기존 앱을 대치하세요.
 
 ### Homebrew로 설치
 
@@ -81,7 +89,7 @@ bash build.sh
 
 로그인 시 자동 실행을 켰다면 끄고, 메뉴에서 앱을 종료한 뒤 다음을 지웁니다.
 
-- `~/Applications/Tunepaper.app` (Homebrew로 설치했다면 `brew uninstall tunepaper` 실행)
+- 내려받아 설치했다면 Applications의 `Tunepaper.app`, 소스로 설치했다면 `~/Applications/Tunepaper.app` (Homebrew로 설치했다면 대신 `brew uninstall tunepaper` 실행)
 - `~/Library/Application Support/Tunepaper` (할 일과 재생목록이 들어 있습니다)
 
 설정까지 지우려면 `defaults delete local.tunepaper`를 실행합니다.
