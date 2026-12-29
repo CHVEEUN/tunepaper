@@ -16,8 +16,8 @@ final class ClickWebView: WKWebView {
 /// Tells the page about the pointer even when the app is not in front (a web view's :hover may only work in an active window).
 final class Hover: NSObject {
     weak var web: WKWebView?
-    @objc func mouseEntered(with e: NSEvent) { set(true) }
-    @objc func mouseExited(with e: NSEvent) { set(false) }
+    @objc(mouseEntered:) func mouseEntered(with e: NSEvent) { set(true) }
+    @objc(mouseExited:) func mouseExited(with e: NSEvent) { set(false) }
     func set(_ on: Bool) { web?.evaluateJavaScript("document.documentElement.classList.toggle('over',\(on));0", completionHandler: nil) }
 }
 /// The faint settings button next to the time. It gets clearer under the pointer.

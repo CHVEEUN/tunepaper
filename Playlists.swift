@@ -125,9 +125,10 @@ final class WindowKeeper {
     private let pid: pid_t, app: NSRunningApplication, end = Date().addingTimeInterval(4)
     private var timer: Timer?
     /// Returns nil when a window is on screen, so an open window is never touched.
+    /// Being the active app doesn't count: Spotify can stay active after its window is minimised.
     init?(_ app: NSRunningApplication) {
         self.app = app; pid = app.processIdentifier
-        if app.isActive || Self.visible(pid) { return nil }
+        if Self.visible(pid) { return nil }
         timer = Timer.scheduledTimer(withTimeInterval: 0.03, repeats: true) { [weak self] t in
             guard let self, Date() < self.end else { return t.invalidate() }
             guard Self.visible(self.pid) else { return }
