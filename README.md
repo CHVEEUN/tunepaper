@@ -34,7 +34,7 @@ To change the background, position, display, cards, calendars and open at login,
 
 ### Download
 
-1. Download [Tunepaper-1.2.1.dmg](https://github.com/CHVEEUN/tunepaper/releases/download/v1.2.1/Tunepaper-1.2.1.dmg).
+1. Download [Tunepaper-1.2.2.dmg](https://github.com/CHVEEUN/tunepaper/releases/download/v1.2.2/Tunepaper-1.2.2.dmg).
 2. Quit Tunepaper from its menu if it is running.
 3. Open the file, drag Tunepaper to Applications and open it from there.
 

@@ -34,7 +34,7 @@
 
 ### 내려받아 설치
 
-1. [Tunepaper-1.2.1.dmg](https://github.com/CHVEEUN/tunepaper/releases/download/v1.2.1/Tunepaper-1.2.1.dmg)를 내려받습니다.
+1. [Tunepaper-1.2.2.dmg](https://github.com/CHVEEUN/tunepaper/releases/download/v1.2.2/Tunepaper-1.2.2.dmg)를 내려받습니다.
 2. Tunepaper가 켜져 있으면 메뉴에서 종료합니다.
 3. 파일을 열어 Tunepaper를 Applications로 끌어다 놓고, 거기서 엽니다.
 
