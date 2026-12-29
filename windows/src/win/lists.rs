@@ -1,15 +1,9 @@
 //! The card with saved playlists. It opens above the player, only while it is needed.
-use super::{calendar::agent, desktop, now, open, post, timer, App, Event, T_LISTS, T_PLAY};
-use crate::{layout::{px, Rect}, playlists::{clean, Playlist, Service}, sources::Kind};
+use super::{calendar::agent, desktop, open, post, spotify, timer, App, Event, T_LISTS};
+use crate::{layout::{px, Rect}, playlists::{clean, Playlist, Service}};
 use serde_json::{json, Value};
 use std::time::Duration;
 use windows::{core::Result, Win32::{Foundation::POINT, UI::{Input::KeyboardAndMouse::*, WindowsAndMessaging::*}}};
-
-/// The playlist that was just sent to Spotify, and what played before.
-pub struct Starting {
-    url: String,
-    before: Option<(String, String, f64)>,
-}
 
 impl App {
     fn lists_width(&self) -> f64 {
@@ -129,32 +123,7 @@ impl App {
         let note = |k| self.views[&view].send(&json!({"type": "listNote", "text": self.t(k)}));
         if !self.sources.installed { return note("spotifyMissing") }
         note("listStarting");
-        let before = self.sources.track(Kind::Spotify).map(|t| (t.title.clone(), t.artist.clone(), t.position(now())));
-        // Spotify has no official way to start a playlist from another program. This form of the address starts it in some versions and opens it in others.
-        open(&format!("{}:play", p.url()));
-        timer(T_PLAY, if before.is_some() { 4000 } else { 9000 });
-        self.starting = Some(Starting { url: p.url(), before });
-    }
-    /// Another song, or the same one from the beginning, means that it worked.
-    pub fn check_started(&mut self) {
-        let Some(s) = &self.starting else { return };
-        let started = self.sources.spotify.as_ref().filter(|t| t.playing).is_some_and(|t| match &s.before {
-            Some((title, artist, at)) => t.title != *title || t.artist != *artist || t.position(now()) < at - 2000.,
-            None => true,
-        });
-        if started {
-            super::note("playlist started");
-            self.starting = None;
-            self.close_lists();
-        }
-    }
-    /// If the song has not changed, shows the playlist in Spotify, so you can press play there.
-    pub fn give_up_starting(&mut self) {
-        if let Some(s) = self.starting.take() {
-            super::note("playlist opened only");
-            open(&s.url);
-            self.close_lists();
-        }
+        spotify::start(p.url(), p.name, view);
     }
 }
 fn title(url: &str) -> Option<String> {

@@ -6,6 +6,7 @@ mod lists;
 mod media;
 mod record;
 mod sound;
+mod spotify;
 mod store;
 mod web;
 
@@ -29,7 +30,6 @@ const T_WAKE: usize = 4;
 const T_REVEAL: usize = 5;
 const T_SHOW: usize = 6;
 const T_LISTS: usize = 7;
-const T_PLAY: usize = 8;
 
 pub enum Event {
     Page(u32, Value),
@@ -48,6 +48,8 @@ pub enum Event {
     VolumeSet,
     /// The list's view, and the playlist with the name that was found.
     ListNamed(u32, Playlist),
+    /// Spotify has started the playlist, or shows it and can do no more.
+    ListStarted(u32),
     Timer(usize),
     Displays,
     Woke,
@@ -109,7 +111,6 @@ struct App {
     lists: Option<u32>,
     lists_height: f64,
     playlists: Vec<Playlist>,
-    starting: Option<lists::Starting>,
     calendar: Option<u32>,
     feeds: Option<u32>,
     feed_list: Vec<Feed>,
@@ -486,7 +487,6 @@ impl App {
             Event::Music { spotify, other, installed } => {
                 self.sources.set(spotify, other, installed, now());
                 self.show_music();
-                self.check_started();
             }
             Event::Calendar(m) if m["type"] == "range" => {
                 // Only the calendar view that asked can use it.
@@ -508,7 +508,7 @@ impl App {
             }
             Event::ListNamed(id, p) => self.list_named(id, p),
             Event::Timer(T_LISTS) => self.watch_lists(),
-            Event::Timer(T_PLAY) => self.give_up_starting(),
+            Event::ListStarted(id) => if self.lists == Some(id) { self.close_lists() },
             Event::Icons(l) => {
                 let old = self.places();
                 self.icons = l;
@@ -803,7 +803,7 @@ fn begin(env: ICoreWebView2Environment, ko: bool) -> Result<()> {
     let (feeds, playlists) = (store.feeds(), store.playlists());
     let todos = json!({"type": "todos", "todos": store.todos()});
     let mut a = App {
-        env, store, ko, layer, monitors, icons: vec![], views: HashMap::new(), next: 1, backgrounds: vec![], revealed: vec![], stage: 0, controls: 0, cards: 0, gear: 0, record: HWND::default(), record_at: [0.; 4], volume: Volume::default(), sound: sound::start(), lists: None, lists_height: 0., playlists, starting: None, calendar: None, feeds: None,
+        env, store, ko, layer, monitors, icons: vec![], views: HashMap::new(), next: 1, backgrounds: vec![], revealed: vec![], stage: 0, controls: 0, cards: 0, gear: 0, record: HWND::default(), record_at: [0.; 4], volume: Volume::default(), sound: sound::start(), lists: None, lists_height: 0., playlists, calendar: None, feeds: None,
         feed_list: feeds.clone(), stale: vec![], latest: HashMap::from([("todos".into(), todos)]), sources: Sources::default(), shown: Kind::Spotify, live: false,
         sent: (None, false, false, Kind::Spotify), look_key: String::new(), look_id: 0, waiting: vec![], next_show: None, shown_at: None, day: chrono::Local::now().date_naive(), media: media::start(), agenda: calendar::start(),
     };
