@@ -97,11 +97,13 @@ $('big').onclick=()=>send('toggleCalendarView');
 /* To-dos */
 let todos=[],sentH=0;
 const save=()=>{send('saveTodos',{todos});drawTodos()};
+/* The window takes the keyboard only for a text field. */
+addEventListener('mousedown',e=>{if(e.target.closest?.('input'))send('typing')},true);
 const composing=e=>e.isComposing||e.keyCode===229;
 function drawTodos(){const open=todos.filter(t=>!t.done),done=todos.filter(t=>t.done);
  $('tcount').textContent=open.length?fill(S.todoCount,{n:open.length}):S.todo;$('clear').hidden=!done.length;
  $('list').replaceChildren(...(todos.length?[...open,...done].map(t=>{const li=el('li',t.done?'done':''),c=btn(t.done?S.undone:S.done,'M4 12l6 6L20 6',()=>{t.done=!t.done;save()});c.className='chk';
-  const x=el('span','txt',t.text);x.title=S.editHint;x.ondblclick=()=>{const i=el('input');i.value=t.text;i.maxLength=300;let ok=true;x.replaceWith(i);i.focus();
+  const x=el('span','txt',t.text);x.title=S.editHint;x.ondblclick=()=>{send('typing');const i=el('input');i.value=t.text;i.maxLength=300;let ok=true;x.replaceWith(i);i.focus();
    i.onkeydown=e=>{if(composing(e))return;if(e.key==='Enter')i.blur();if(e.key==='Escape'){ok=false;i.blur()}};i.onblur=()=>{if(ok&&i.value.trim())t.text=i.value.trim();save()}};
   const d=el('button','del','×');d.ariaLabel=S.delete;d.onclick=()=>{todos=todos.filter(o=>o!==t);save()};li.append(c,x,d);return li}):[]));share()}
 $('new').onkeydown=e=>{if(e.key==='Enter'&&composing(e))e.preventDefault()};

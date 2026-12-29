@@ -32,8 +32,15 @@ final class GearButton: NSButton {
     override func mouseEntered(with event: NSEvent) { alphaValue = 1 }
     override func mouseExited(with event: NSEvent) { alphaValue = 0.5 }
 }
+/// Never takes the keyboard by itself, so typing in another app is not interrupted: not by a click on a button,
+/// and not when macOS looks for the next window after one closes. Only pressing a text field or opening the playlists asks for it.
+/// VoiceOver and Switch Control reach buttons and fields without the mouse, so with them on the window works as usual.
 final class DeskPanel: NSPanel {
-    override var canBecomeKey: Bool { true }
+    private var wanted = false
+    override var canBecomeKey: Bool { wanted || Self.assisted() }
+    static var assisted = { NSWorkspace.shared.isVoiceOverEnabled || NSWorkspace.shared.isSwitchControlEnabled }
+    func takeKeyboard() { wanted = true; makeKeyAndOrderFront(nil); makeFirstResponder(contentView) }
+    override func resignKey() { super.resignKey(); wanted = false }
 }
 /// WKUserContentController holds its handler strongly, so pass messages through a weak reference.
 final class Relay: NSObject, WKScriptMessageHandler {
@@ -276,13 +283,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         listsWindow = p
         let web = makeWeb("lists", p.frame)
         listsWeb = web; p.contentView = web
-        p.makeKeyAndOrderFront(nil)
+        p.takeKeyboard()
         // Pressing anywhere else closes it. The player keeps it open, so that its button can close it.
         listsWatch = [NotificationCenter.default.addObserver(forName: NSWindow.didResignKeyNotification, object: p, queue: .main) { [weak self] _ in
             guard let self, self.controlsWindow?.frame.contains(NSEvent.mouseLocation) != true else { return }
             self.closeLists()
         }]
         if let m = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown], handler: { [weak self] _ in self?.closeLists() }) { listsWatch.append(m) }
+        if let m = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown], handler: { [weak self] e in
+            if let self, e.window !== self.listsWindow, e.window !== self.controlsWindow { self.closeLists() }
+            return e
+        }) { listsWatch.append(m) }
     }
     func closeLists() {
         guard let p = listsWindow else { return }
@@ -308,6 +319,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
                 if let error { m["error"] = S(error) }
                 self.send(m, to: [web])
             }
+        // The list can stay open after losing the keyboard, while the mouse is over the player.
+        case "typing": (listsWindow as? DeskPanel)?.takeKeyboard()
         case "renameList": playlists.rename(id, body["name"] as? String ?? "")
         case "removeList": playlists.remove(id)
         case "moveList": if let by = (body["by"] as? NSNumber)?.intValue, abs(by) == 1 { playlists.move(id, by: by) }
@@ -528,6 +541,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
             guard web === cardsWeb, let p = places?.cards, let c = cardsWindow, let h = (body["h"] as? NSNumber)?.doubleValue, h.isFinite else { return }
             let height = min(max(h, 60), p.height)
             c.setFrame(NSRect(x: p.minX, y: p.maxY - height, width: p.width, height: height), display: true)
+        // A text field was pressed.
+        case "typing": if let web, web === cardsWeb { (cardsWindow as? DeskPanel)?.takeKeyboard() }
         case "pickDay":
             guard web === calWeb, let day = body["day"] as? NSNumber, let events = body["events"] as? [[String: Any]] else { return }
             push(["type": "picked", "day": day, "events": events])
