@@ -44,7 +44,7 @@ enum Strings {
         "display": ("표시할 모니터", "Display"), "mainDisplay": ("주 화면", "Main display"), "notConnected": ("연결 안 됨", "not connected"),
         "app": ("Tunepaper", "Tunepaper"), "settings": ("설정", "Settings"), "background": ("배경", "Background"), "bgCover": ("재생 중인 앨범 커버", "Album cover"),
         "bgSky": ("시간에 따라 바뀌는 하늘", "Sky that follows the time"), "bgOwn": ("내 기존 배경화면 유지", "Keep my wallpaper"),
-        "position": ("위치", "Position"), "left": ("왼쪽", "Left"), "right": ("오른쪽", "Right"), "bigCalendar": ("캘린더 크게 보기", "Large calendar"),
+        "position": ("위치", "Position"), "left": ("왼쪽", "Left"), "right": ("오른쪽", "Right"), "bigCalendar": ("캘린더 크게 보기", "Large calendar"), "lyrics": ("가사 보기", "Lyrics"),
         "cards": ("카드 표시", "Cards"), "calendars": ("표시할 캘린더", "Calendars"), "login": ("로그인할 때 자동 실행", "Open at login"), "quit": ("끝내기", "Quit"),
         "edit": ("편집", "Edit"), "undo": ("실행 취소", "Undo"), "cut": ("오려두기", "Cut"), "copy": ("복사", "Copy"), "paste": ("붙여넣기", "Paste"), "selectAll": ("전체 선택", "Select All"),
         "untitled": ("제목 없음", "Untitled"),

@@ -7,7 +7,7 @@ cd "$(dirname "$0")"
 xcrun --find swiftc >/dev/null 2>&1 || { echo "The Xcode command line tools are required: xcode-select --install"; exit 1; }
 tmp="$(mktemp -d)"; app="$tmp/Tunepaper.app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources" "$app/Contents/Frameworks"
-xcrun swiftc -O -swift-version 5 -target "$(uname -m)-apple-macos14.0" main.swift Look.swift NowPlaying.swift Strings.swift PullRequests.swift YouTubeCover.swift Migration.swift Volume.swift Playlists.swift -o "$app/Contents/MacOS/Tunepaper"
+xcrun swiftc -O -swift-version 5 -target "$(uname -m)-apple-macos14.0" main.swift Look.swift NowPlaying.swift Strings.swift PullRequests.swift YouTubeCover.swift Migration.swift Volume.swift Playlists.swift Lyrics.swift -o "$app/Contents/MacOS/Tunepaper"
 cp Info.plist "$app/Contents/Info.plist"
 cp panel.html background.html calendar.html stage.html controls.html lists.html fonts/Ballet.ttf icon/Tunepaper.icns "$app/Contents/Resources/"
 cp -R en.lproj ko.lproj "$app/Contents/Resources/"

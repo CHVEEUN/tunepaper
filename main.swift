@@ -5,20 +5,42 @@ import WebKit
 
 final class ClickWebView: WKWebView {
     let hover = Hover()
+    var follows = true      // whether the page reacts to the pointer
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
-        guard window != nil, hover.web == nil else { return }
+        guard follows, window != nil, hover.web == nil else { return }
         hover.web = self
-        addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: hover, userInfo: nil))
+        addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .mouseMoved, .activeAlways, .inVisibleRect], owner: hover, userInfo: nil))
     }
 }
-/// Tells the page about the pointer even when the app is not in front (a web view's :hover may only work in an active window).
+/// Tells the page where the pointer is. WebKit's own :hover only works in the window that has the keyboard, and these windows rarely do.
 final class Hover: NSObject {
     weak var web: WKWebView?
-    @objc(mouseEntered:) func mouseEntered(with e: NSEvent) { set(true) }
-    @objc(mouseExited:) func mouseExited(with e: NSEvent) { set(false) }
-    func set(_ on: Bool) { web?.evaluateJavaScript("document.documentElement.classList.toggle('over',\(on));0", completionHandler: nil) }
+    private var next: NSPoint?, busy = false
+    @objc(mouseEntered:) func mouseEntered(with e: NSEvent) { move(e) }
+    @objc(mouseMoved:) func mouseMoved(with e: NSEvent) { move(e) }
+    @objc(mouseExited:) func mouseExited(with e: NSEvent) { send(NSPoint(x: -1, y: -1)) }
+    private func move(_ e: NSEvent) { if let web { send(web.convert(e.locationInWindow, from: nil)) } }
+    /// One message at a time; only the latest position waits.
+    func send(_ p: NSPoint) {
+        guard !busy, let web else { next = p; return }
+        busy = true; next = nil
+        web.callAsyncJavaScript("window.pointer?.(x,y)", arguments: ["x": p.x, "y": p.y], in: nil, in: .page) { [weak self] _ in
+            guard let self else { return }
+            self.busy = false
+            if let n = self.next { self.send(n) }
+        }
+    }
+    /// Marks what is under the pointer with data-hot, and makes the page's :hover rules use that mark instead.
+    static let script = """
+    (()=>{let hot=[],x=-1,y=-1;const root=document.documentElement;
+     const mark=()=>{const now=[];for(let e=x<0?null:document.elementFromPoint(x,y);e&&e!==root;e=e.parentElement)now.push(e);
+      for(const e of hot)if(!now.includes(e))e.removeAttribute('data-hot');for(const e of now)if(!e.hasAttribute('data-hot'))e.setAttribute('data-hot','');hot=now};
+     window.pointer=(a,b)=>{x=a;y=b;root.classList.toggle('over',a>=0);mark()};
+     addEventListener('DOMContentLoaded',()=>{for(const s of document.styleSheets)for(const r of s.cssRules)if(r.selectorText?.includes(':hover'))r.selectorText=r.selectorText.replaceAll(':hover','[data-hot]');
+      new MutationObserver(()=>{if(x>=0)mark()}).observe(document.body,{childList:true,subtree:true})})})();
+    """
 }
 /// The faint settings button next to the time. It gets clearer under the pointer.
 final class GearButton: NSButton {
@@ -32,15 +54,8 @@ final class GearButton: NSButton {
     override func mouseEntered(with event: NSEvent) { alphaValue = 1 }
     override func mouseExited(with event: NSEvent) { alphaValue = 0.5 }
 }
-/// Never takes the keyboard by itself, so typing in another app is not interrupted: not by a click on a button,
-/// and not when macOS looks for the next window after one closes. Only pressing a text field or opening the playlists asks for it.
-/// VoiceOver and Switch Control reach buttons and fields without the mouse, so with them on the window works as usual.
 final class DeskPanel: NSPanel {
-    private var wanted = false
-    override var canBecomeKey: Bool { wanted || Self.assisted() }
-    static var assisted = { NSWorkspace.shared.isVoiceOverEnabled || NSWorkspace.shared.isSwitchControlEnabled }
-    func takeKeyboard() { wanted = true; makeKeyAndOrderFront(nil); makeFirstResponder(contentView) }
-    override func resignKey() { super.resignKey(); wanted = false }
+    override var canBecomeKey: Bool { true }
 }
 /// WKUserContentController holds its handler strongly, so pass messages through a weak reference.
 final class Relay: NSObject, WKScriptMessageHandler {
@@ -85,6 +100,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     lazy var youtube = YouTubeCover(run: { [weak self] in self?.runScript($0) ?? ("", "") })
     var sharp = (song: "", cover: "", key: "")      // the large YouTube cover for the current song
     let pullRequests = PullRequests()
+    let lyrics = Lyrics()
+    var lyricsOn: Bool { defaults.bool(forKey: "lyricsOn") }
     lazy var playlists = Playlists(todosURL.deletingLastPathComponent().appendingPathComponent("playlists.json"))
     lazy var playlistPlayer = PlaylistPlayer(
         installed: { [spotifyID] in NSWorkspace.shared.urlForApplication(withBundleIdentifier: spotifyID) != nil },
@@ -105,7 +122,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     var settings: [String: Any] {
         ["type": "settings", "background": background, "calendarOn": calendarOn, "cardMax": places?.cards.height ?? 760, "cards": cards.filter { !hiddenCards.contains($0) },
          "calMode": defaults.string(forKey: "calMode") ?? "month", "firstWeekday": Calendar.current.firstWeekday,
-         "knob": true, "lists": true]      // the shared pages show these parts only when the app has them; the Windows version does not
+         "knob": true, "lists": true, "lyrics": lyricsOn]      // the shared pages show these parts only when the app has them; the Windows version does not
     }
 
     struct Display: Equatable { var id: CGDirectDisplayID, frame, visible: NSRect, scale: CGFloat, uuid = "", name = "" }
@@ -163,6 +180,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         }
         nowPlaying?.start()
         pullRequests.onChange = { [weak self] m in self?.push(m) }
+        lyrics.onChange = { [weak self] l in self?.push(["type": "lyrics", "lines": l.map { [$0.ms, $0.text] as [Any] }], to: self?.stageWeb) }
         timers.append(Timer.scheduledTimer(withTimeInterval: 300, repeats: true) { [weak self] _ in self?.refreshPRs() })
         NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
             DispatchQueue.main.asyncAfter(deadline: .now() + 8) { self?.refreshPRs() }      // give the network time to reconnect
@@ -175,8 +193,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     func makeWeb(_ page: String, _ frame: NSRect) -> WKWebView {
         let cfg = WKWebViewConfiguration()
         cfg.userContentController.add(Relay(self), name: "deck")
-        cfg.userContentController.addUserScript(WKUserScript(source: Strings.script() + Look.script, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        cfg.userContentController.addUserScript(WKUserScript(source: Strings.script() + Look.script + Hover.script, injectionTime: .atDocumentStart, forMainFrameOnly: true))
         let w = ClickWebView(frame: NSRect(origin: .zero, size: frame.size), configuration: cfg)
+        w.follows = !["stage", "background"].contains(page)      // these only show things
         w.navigationDelegate = self
         w.setValue(false, forKey: "drawsBackground")
         w.autoresizingMask = [.width, .height]
@@ -283,17 +302,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         listsWindow = p
         let web = makeWeb("lists", p.frame)
         listsWeb = web; p.contentView = web
-        p.takeKeyboard()
+        p.makeKeyAndOrderFront(nil)
         // Pressing anywhere else closes it. The player keeps it open, so that its button can close it.
         listsWatch = [NotificationCenter.default.addObserver(forName: NSWindow.didResignKeyNotification, object: p, queue: .main) { [weak self] _ in
             guard let self, self.controlsWindow?.frame.contains(NSEvent.mouseLocation) != true else { return }
             self.closeLists()
         }]
         if let m = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown], handler: { [weak self] _ in self?.closeLists() }) { listsWatch.append(m) }
-        if let m = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown], handler: { [weak self] e in
-            if let self, e.window !== self.listsWindow, e.window !== self.controlsWindow { self.closeLists() }
-            return e
-        }) { listsWatch.append(m) }
     }
     func closeLists() {
         guard let p = listsWindow else { return }
@@ -319,8 +334,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
                 if let error { m["error"] = S(error) }
                 self.send(m, to: [web])
             }
-        // The list can stay open after losing the keyboard, while the mouse is over the player.
-        case "typing": (listsWindow as? DeskPanel)?.takeKeyboard()
         case "renameList": playlists.rename(id, body["name"] as? String ?? "")
         case "removeList": playlists.remove(id)
         case "moveList": if let by = (body["by"] as? NSNumber)?.intValue, abs(by) == 1 { playlists.move(id, by: by) }
@@ -414,7 +427,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         if !defaults.bool(forKey: "calendarOff"), let p = places { (calWindow, calWeb) = makePanel("calendar", p.calendar) }
         push(settings)
     }
-    func showCalendar(_ on: Bool) { defaults.set(!on, forKey: "calendarOff"); placeCalendar() }
+    func showCalendar(_ on: Bool) { defaults.set(!on, forKey: "calendarOff"); placeCalendar(); findLyrics() }
 
     // MARK: Background and text colour
     /// Stores a small copy of the new cover. The last cover is also used when nothing plays and after a restart.
@@ -541,8 +554,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
             guard web === cardsWeb, let p = places?.cards, let c = cardsWindow, let h = (body["h"] as? NSNumber)?.doubleValue, h.isFinite else { return }
             let height = min(max(h, 60), p.height)
             c.setFrame(NSRect(x: p.minX, y: p.maxY - height, width: p.width, height: height), display: true)
-        // A text field was pressed.
-        case "typing": if let web, web === cardsWeb { (cardsWindow as? DeskPanel)?.takeKeyboard() }
         case "pickDay":
             guard web === calWeb, let day = body["day"] as? NSNumber, let events = body["events"] as? [[String: Any]] else { return }
             push(["type": "picked", "day": day, "events": events])
@@ -671,6 +682,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     func showMusic() {
         shown = sources.pick()
         live = sources.live(shown)
+        findLyrics()      // first, so that lines of the song before never meet the new position
         // Other apps' information includes the cover and is large, so send it only when it changed.
         if shown == .other, let t = sources.other {
             if t != sentTrack || live != sentLive { push(musicMessage()) }
@@ -683,6 +695,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
             if live, let art = m["artwork"] as? String { fetchCover(art) }
         }
         applyLook()
+    }
+    /// Lyrics for the song on screen, unless they are turned off or the large calendar covers them.
+    func findLyrics() {
+        guard lyricsOn, live, !calendarOn else { return lyrics.show(nil) }
+        if shown == .other, let t = sources.other {
+            return lyrics.show(Song(title: t.title, artist: t.artist, album: t.album, seconds: Int((t.durationMs / 1000).rounded()), video: true))
+        }
+        let m = sources.spotify
+        lyrics.show(Song(title: m["name"] as? String ?? "", artist: m["artist"] as? String ?? "", album: m["album"] as? String ?? "",
+                         seconds: Int((Double(m["duration"] as? Int ?? 0) / 1000).rounded())))
     }
     func musicMessage() -> [String: Any] {
         var m = shown == .other ? sources.other?.message ?? sources.spotify : sources.spotify
@@ -833,6 +855,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
             }
         }
         add(m, S("bigCalendar"), #selector(toggleCalendarView), on: calendarOn)
+        add(m, S("lyrics"), #selector(toggleLyrics), on: lyricsOn)
         let k = sub(S("cards"))
         for c in cards { add(k, S(c), #selector(toggleCard(_:)), c, on: !hiddenCards.contains(c)) }
         if EKEventStore.authorizationStatus(for: .event) == .fullAccess {
@@ -852,6 +875,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         layoutWindows()
     }
     @objc func toggleCalendarView() { showCalendar(!calendarOn) }
+    @objc func toggleLyrics() { defaults.set(!lyricsOn, forKey: "lyricsOn"); push(settings); findLyrics() }
     @objc func toggleCard(_ i: NSMenuItem) {
         guard let id = i.representedObject as? String else { return }
         var h = hiddenCards
