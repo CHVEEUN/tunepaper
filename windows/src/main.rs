@@ -4,6 +4,7 @@ mod cover;
 mod ics;
 mod layout;
 mod look;
+mod lyrics;
 mod pages;
 mod playlists;
 mod prs;

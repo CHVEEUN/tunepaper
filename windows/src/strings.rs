@@ -87,6 +87,7 @@ pub const TABLE: &[(&str, &str, &str)] = &[
     ("listTwice", "이미 목록에 있어요.", "This is already in the list."),
     ("listBadLink", "Spotify나 YouTube의 재생목록, 앨범, 아티스트 링크만 넣을 수 있어요.", "Only Spotify and YouTube links to playlists, albums or artists work here."),
     ("listStarting", "트는 중", "Starting"),
+    ("lyrics", "가사 보기", "Lyrics"),
     ("app", "Tunepaper", "Tunepaper"),
     ("settings", "설정", "Settings"),
     ("background", "배경", "Background"),

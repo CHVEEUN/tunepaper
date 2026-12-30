@@ -4,9 +4,9 @@
 
 The Windows version of [Tunepaper](../README.md): what's playing, your events, to-dos and GitHub pull requests on the desktop, over a blurred version of the album cover.
 
-It has been tested on one Windows 11 PC with one display. Calendar feeds, open at sign-in and several displays have not been tested on a real PC yet, so please report problems.
+It has been tested on one Windows 11 PC with one display. Lyrics, calendar feeds, open at sign-in and several displays have not been tested on a real PC yet, so please report problems.
 
-It uses the same pages as the Mac version (`../*.html`), built into one program written in Rust. `src/look.rs` is a port of `../Look.swift`; change both together with `../background.html`.
+It uses the same pages as the Mac version (`../*.html`), built into one program written in Rust. `src/look.rs` and `src/lyrics.rs` are ports of `../Look.swift` and `../Lyrics.swift`; change them together, and the first also with `../background.html`.
 
 ## What differs from the Mac version
 
@@ -33,7 +33,7 @@ To change the settings, use the gear next to the time or the icon in the taskbar
 
 ## Privacy
 
-There is no account, analytics or server for this app. The app itself connects only to the calendar addresses you add, to `open.spotify.com` or `www.youtube.com` once when you add a playlist, to look up its name, and to GitHub through `gh`. It never reads or stores your GitHub token. The pages are drawn by Microsoft's WebView2 Runtime, which has its own [data and privacy terms](https://learn.microsoft.com/microsoft-edge/webview2/concepts/data-privacy).
+There is no account, analytics or server for this app. The app itself connects only to the calendar addresses you add, to `open.spotify.com` or `www.youtube.com` once when you add a playlist, to look up its name, to `lrclib.net` for lyrics, and to GitHub through `gh`. Lyrics are off at first. While they are on, the title, artist, album and length of the current song are sent to find them; for videos and other apps, only when the title looks like a song. It never reads or stores your GitHub token. The pages are drawn by Microsoft's WebView2 Runtime, which has its own [data and privacy terms](https://learn.microsoft.com/microsoft-edge/webview2/concepts/data-privacy).
 
 ## Uninstall
 

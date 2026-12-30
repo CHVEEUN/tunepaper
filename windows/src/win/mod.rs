@@ -3,6 +3,7 @@ mod calendar;
 mod desktop;
 mod icons;
 mod lists;
+mod lyrics;
 mod media;
 mod record;
 mod sound;
@@ -10,7 +11,7 @@ mod spotify;
 mod store;
 mod web;
 
-use crate::{layout::{Places, Rect}, look, playlists::Playlist, prs, sources::{Kind, Sources, Track}, strings, volume::{Do, Volume}};
+use crate::{layout::{Places, Rect}, look, lyrics::{Lines, Song}, playlists::Playlist, prs, sources::{Kind, Sources, Track}, strings, volume::{Do, Volume}};
 use desktop::{Layer, Monitor};
 use chrono::Timelike;
 use serde_json::{json, Value};
@@ -48,6 +49,7 @@ pub enum Event {
     VolumeSet,
     /// The list's view, and the playlist with the name that was found.
     ListNamed(u32, Playlist),
+    Lyrics(Song, Lines),
     /// Spotify has started the playlist, or shows it and can do no more.
     ListStarted(u32),
     Timer(usize),
@@ -111,6 +113,8 @@ struct App {
     lists: Option<u32>,
     lists_height: f64,
     playlists: Vec<Playlist>,
+    lyrics: Sender<Option<Song>>,
+    song: Option<Song>, // whose lyrics are shown or looked for
     calendar: Option<u32>,
     feeds: Option<u32>,
     feed_list: Vec<Feed>,
@@ -155,7 +159,7 @@ impl App {
     fn settings(&self) -> Value {
         let p = self.places();
         json!({"type": "settings", "background": self.background(), "calendarOn": self.store.flag("calendarOn"), "cardMax": (p.cards.h as f64 / p.scale).floor(), "cards": self.shown_cards(),
-            "calMode": self.store.text("calMode", "month"), "firstWeekday": first_weekday(), "knob": true, "lists": true})
+            "calMode": self.store.text("calMode", "month"), "firstWeekday": first_weekday(), "knob": true, "lists": true, "lyrics": self.store.flag("lyricsOn")})
     }
 
     // MARK: Windows
@@ -279,6 +283,7 @@ impl App {
     }
     fn toggle_calendar(&mut self) -> Result<()> {
         self.store.set("calendarOn", (!self.store.flag("calendarOn")).into());
+        self.find_lyrics();
         self.place_calendar()
     }
 
@@ -413,9 +418,20 @@ impl App {
     }
 
     // MARK: Music
+    /// Lyrics for the song on screen, unless they are turned off or the large calendar covers them.
+    fn find_lyrics(&mut self) {
+        let on = self.store.flag("lyricsOn") && self.live && !self.store.flag("calendarOn");
+        let song = self.sources.track(self.shown).filter(|_| on)
+            .map(|t| Song { title: t.title.clone(), artist: t.artist.clone(), album: t.album.clone(), seconds: (t.duration / 1000.).round() as i64, video: self.shown == Kind::Other });
+        if song == self.song { return }
+        self.song = song.clone();
+        self.push(json!({"type": "lyrics", "lines": []}));
+        self.lyrics.send(song).ok();
+    }
     fn show_music(&mut self) {
         self.shown = self.sources.pick();
         self.live = self.sources.live(self.shown, now());
+        self.find_lyrics(); // first, so that lines of the song before never meet the new position
         let t = self.sources.track(self.shown).cloned();
         // The message includes the cover and is large, so send it only when something changed.
         let s = (t, self.live, self.sources.installed, self.shown);
@@ -508,6 +524,7 @@ impl App {
                 for d in self.volume.todo.drain(..) { self.sound.send(d).ok(); }
             }
             Event::ListNamed(id, p) => self.list_named(id, p),
+            Event::Lyrics(s, l) => if self.song == Some(s) { self.push(json!({"type": "lyrics", "lines": l})) },
             Event::Timer(T_LISTS) => self.watch_lists(),
             Event::ListStarted(id) => if self.lists == Some(id) { self.close_lists() },
             Event::Icons(l) => {
@@ -588,6 +605,7 @@ impl App {
                 for (i, f) in self.feed_list.iter().enumerate() { add(s, 200 + i, &f.name, !f.hidden)? }
             }
             add(m, 120, self.t("bigCalendar"), self.store.flag("calendarOn"))?;
+            add(m, 121, self.t("lyrics"), self.store.flag("lyricsOn"))?;
             add(m, 140, self.t("calendarSetup"), false)?;
             AppendMenuW(m, MF_SEPARATOR, 0, None)?;
             add(m, 150, self.t("login"), autostart(None))?;
@@ -600,6 +618,11 @@ impl App {
             100..=102 => { self.store.set("background", BACKGROUNDS[id - 100].0.into()); self.layout()? }
             110 | 111 => { self.store.set("side", (if id == 110 { "left" } else { "right" }).into()); self.layout()? }
             120 => self.toggle_calendar()?,
+            121 => {
+                self.store.set("lyricsOn", (!self.store.flag("lyricsOn")).into());
+                self.push(self.settings());
+                self.find_lyrics();
+            }
             130..=132 => {
                 self.store.toggle("hiddenCards", CARDS[id - 130]);
                 self.push(self.settings());
@@ -806,7 +829,7 @@ fn begin(env: ICoreWebView2Environment, ko: bool) -> Result<()> {
     let (feeds, playlists) = (store.feeds(), store.playlists());
     let todos = json!({"type": "todos", "todos": store.todos()});
     let mut a = App {
-        env, store, ko, layer, monitors, icons: vec![], views: HashMap::new(), next: 1, backgrounds: vec![], revealed: vec![], stage: 0, controls: 0, cards: 0, gear: 0, record: HWND::default(), record_at: [0.; 4], volume: Volume::default(), sound: sound::start(), lists: None, lists_height: 0., playlists, calendar: None, feeds: None,
+        env, store, ko, layer, monitors, icons: vec![], views: HashMap::new(), next: 1, backgrounds: vec![], revealed: vec![], stage: 0, controls: 0, cards: 0, gear: 0, record: HWND::default(), record_at: [0.; 4], volume: Volume::default(), sound: sound::start(), lists: None, lists_height: 0., playlists, lyrics: lyrics::start(), song: None, calendar: None, feeds: None,
         feed_list: feeds.clone(), stale: vec![], latest: HashMap::from([("todos".into(), todos)]), sources: Sources::default(), shown: Kind::Spotify, live: false,
         sent: (None, false, false, Kind::Spotify), look_key: String::new(), look_id: 0, waiting: vec![], next_show: None, shown_at: None, day: chrono::Local::now().date_naive(), media: media::start(), agenda: calendar::start(),
     };
