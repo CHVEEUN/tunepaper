@@ -38,8 +38,9 @@ body{color:var(--ink);font:17px/1.3 "Apple SD Gothic Neo",-apple-system,sans-ser
 #slot{flex:none;width:470px;max-width:100%;height:82px;margin-top:10px}
 /* Two lines of lyrics in the space below the player. fit() places them. */
 #lyrics{position:absolute;left:0;right:0;height:62px;display:none;text-align:center;font-size:20px;line-height:31px}
+/* Each line names the colour itself: on Windows an inherited one could stay that of the song before. */
 .lyric #lyrics{display:block}.idle #lyrics,.big #lyrics{display:none}
-#lyrics div{height:31px;margin:0 auto;max-width:92%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#lyrics div{color:var(--ink);height:31px;margin:0 auto;max-width:92%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #lyrics div+div{font-size:18px;color:color-mix(in srgb,var(--ink) 62%,transparent)}
 .idle #art,.idle #name,.idle #artist{display:none}
 .idle #num{display:block}
@@ -88,14 +89,14 @@ function fit(){
  if(s!==sent&&r.width){sent=s;send('slot',{x:k[0],y:k[1],w:k[2],h:k[3]})}
  spot()}
 /* Lyrics: each line waits for its own time, so nothing runs in between. */
-let lines=[],line=-2,lineTimer,at=0;
+let lines=[],line=-2,lineTimer,inkTimer,at=0;
 function sing(){
- clearTimeout(lineTimer);const L=$('lyrics'),[a,b]=L.children;
+ clearTimeout(lineTimer);const L=$('lyrics');let [a,b]=L.children;
  if(!lines.length||mu.view!=='now'||!B.classList.contains('lyric')){line=-2;a.textContent=b.textContent='';return}
  const playing=mu.state==='playing',rate=mu.rate||1,t=mu.position+(playing?(Date.now()-at)*rate:0)+150;
  let i=lines.findLastIndex(l=>l[0]<=t);
  if(i===line-1&&lines[line][0]-t<600)i=line;      /* the reported position can step back a little */
- if(i!==line){const roll=i===line+1&&line>-2;line=i;a.textContent=lines[i]?.[1]??'';b.textContent=lines[i+1]?.[1]??'';
+ if(i!==line){const roll=i===line+1&&line>-2;line=i;L.replaceChildren(a=a.cloneNode(),b=b.cloneNode());a.textContent=lines[i]?.[1]??'';b.textContent=lines[i+1]?.[1]??'';
   if(!document.hidden&&!matchMedia('(prefers-reduced-motion:reduce)').matches){const o={duration:350,easing:'ease-out'};
    a.animate(roll?[{translate:'0 31px',opacity:.6},{}]:[{opacity:0},{}],o);b.animate([{opacity:0},{}],o)}}
  if(playing&&lines[i+1])lineTimer=setTimeout(sing,Math.min(6e4,Math.max(30,(lines[i+1][0]-t)/rate)))}
@@ -109,7 +110,7 @@ function draw(){
   if(mu.artwork!==art){art=mu.artwork;if(/^(https:\/\/i\.scdn\.co\/|data:image\/)/.test(art||'')){const im=new Image(),a=art;im.alt='';im.onload=()=>{if(a!==art)return;const c=$('cover'),old=c.lastElementChild;c.append(im);if(old){im.className='in';im.onanimationend=()=>{im.className='';if(im.parentNode===c)while(c.firstElementChild!==im)c.firstElementChild.remove()}}};im.onerror=()=>{if(a===art)$('cover').replaceChildren()};im.src=a}else $('cover').replaceChildren()}}
  fit()}
 window.deck={update(m){
- if(m.type==='show')look(m);
+ if(m.type==='show'){look(m);clearTimeout(inkTimer);inkTimer=setTimeout(()=>{const L=$('lyrics');L.replaceChildren(...[...L.children].map(e=>e.cloneNode(true)))},1100)}   /* new lines, in the new colour */
  if(m.type==='music'){const k=o=>[o.view,o.state,o.name,o.artist,o.artwork].join('\n'),same=k(m)===k(mu);mu=m;at=Date.now();if(!same)draw();sing()}
  if(m.type==='lyrics'){lines=m.lines;line=-2;sing()}
  if(m.type==='record')B.classList.toggle('over',m.over);if(m.type==='volume')volume(m);

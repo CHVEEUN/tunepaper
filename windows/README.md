@@ -4,7 +4,7 @@
 
 The Windows version of [Tunepaper](../README.md): what's playing, your events, to-dos and GitHub pull requests on the desktop, over a blurred version of the album cover.
 
-It has been tested on one Windows 11 PC with one display. Lyrics, calendar feeds, open at sign-in and several displays have not been tested on a real PC yet, so please report problems.
+It has been tested on one Windows 11 PC with one display. Calendar feeds, open at sign-in and several displays have not been tested on a real PC yet, so please report problems.
 
 It uses the same pages as the Mac version (`../*.html`), built into one program written in Rust. `src/look.rs` and `src/lyrics.rs` are ports of `../Look.swift` and `../Lyrics.swift`; change them together, and the first also with `../background.html`.
 
